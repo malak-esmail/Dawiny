@@ -47,6 +47,22 @@ public sealed class IdentityEndpointsTests : IClassFixture<IdentityApiFactory>
         response.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
+    [Theory]
+    [InlineData("http://localhost:3000")]
+    [InlineData("http://localhost:5173")]
+    [InlineData("http://localhost:4200")]
+    public async Task Cors_ForReactAndAngularOrigins_ShouldReturnAllowOriginHeader(string origin)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Options, "/api/v1/auth/login");
+        req.Headers.Add("Origin", origin);
+        req.Headers.Add("Access-Control-Request-Method", "POST");
+
+        var res = await _client.SendAsync(req);
+
+        res.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        res.Headers.GetValues("Access-Control-Allow-Origin").Should().Contain(origin);
+    }
+
     [Fact]
     public async Task Profile_WithoutToken_ShouldReturnUnauthorized()
     {
