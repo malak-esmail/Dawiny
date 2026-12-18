@@ -7,13 +7,11 @@ on:
     branches: [main]
 
 jobs:
-  build-and-test:
-    name: Build & Test
+  dotnet-ci:
+    name: .NET Build & Test
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Setup .NET SDKs
         uses: actions/setup-dotnet@v4
@@ -30,3 +28,136 @@ jobs:
 
       - name: Run all tests
         run: dotnet test Dawiny.slnx --no-build --configuration Release --verbosity normal
+
+  php-laravel-ci:
+    name: Laravel / PHP Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect PHP / Laravel projects
+        id: detect
+        run: |
+          files=$(find . -maxdepth 4 -name "composer.json" -not -path "*/vendor/*" | tr '\n' ' ')
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+
+      - name: Setup PHP
+        if: steps.detect.outputs.files != ''
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+
+      - name: Install, Lint & Test PHP Projects
+        if: steps.detect.outputs.files != ''
+        run: |
+          for file in ${{ steps.detect.outputs.files }}; do
+            dir=$(dirname "$file")
+            echo "=== Checking PHP project in $dir ==="
+            (
+              cd "$dir"
+              composer install --no-interaction --prefer-dist
+              find . -name "*.php" -not -path "./vendor/*" -print0 | xargs -0 -n1 php -l
+              if [ -f artisan ] && [ -d tests ]; then
+                php artisan test
+              fi
+            )
+          done
+
+  node-ci:
+    name: Node.js / Frontend Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect Node.js projects
+        id: detect
+        run: |
+          files=$(find . -maxdepth 4 -name "package.json" -not -path "*/node_modules/*" | tr '\n' ' ')
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Node.js
+        if: steps.detect.outputs.files != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install, Lint, Build & Test Node Projects
+        if: steps.detect.outputs.files != ''
+        run: |
+          for file in ${{ steps.detect.outputs.files }}; do
+            dir=$(dirname "$file")
+            echo "=== Checking Node project in $dir ==="
+            (
+              cd "$dir"
+              if [ -f package-lock.json ]; then npm ci; else npm install; fi
+              node -e "
+                const { execSync } = require('child_process');
+                const pkg = require('./package.json');
+                const scripts = pkg.scripts || {};
+                const runIfExists = (name) => {
+                  if (scripts[name] && !scripts[name].includes('no test specified')) {
+                    console.log('Running npm run ' + name);
+                    execSync('npm run ' + name, { stdio: 'inherit' });
+                  }
+                };
+                runIfExists('lint');
+                runIfExists('build');
+                runIfExists('test');
+              "
+            )
+          done
+
+  python-ai-ci:
+    name: Python / AI Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect Python projects
+        id: detect
+        run: |
+          files=$(find . -maxdepth 4 \( -name "requirements.txt" -o -name "pyproject.toml" \) -not -path "*/.venv/*" | tr '\n' ' ')
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Python
+        if: steps.detect.outputs.files != ''
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Syntax Check & Pytest
+        if: steps.detect.outputs.files != ''
+        run: |
+          python -m compileall -q .
+          for file in ${{ steps.detect.outputs.files }}; do
+            dir=$(dirname "$file")
+            echo "=== Checking Python project in $dir ==="
+            (
+              cd "$dir"
+              if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+              if [ -d tests ] || ls test_*.py *_test.py >/dev/null 2>&1; then
+                pip install pytest
+                pytest
+              fi
+            )
+          done
+
+  ci-gate:
+    name: CI Gate
+    needs: [dotnet-ci, php-laravel-ci, node-ci, python-ai-ci]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify all stack checks passed
+        run: |
+          echo "dotnet: ${{ needs.dotnet-ci.result }}"
+          echo "php-laravel: ${{ needs.php-laravel-ci.result }}"
+          echo "node: ${{ needs.node-ci.result }}"
+          echo "python-ai: ${{ needs.python-ai-ci.result }}"
+          for result in "${{ needs.dotnet-ci.result }}" "${{ needs.php-laravel-ci.result }}" "${{ needs.node-ci.result }}" "${{ needs.python-ai-ci.result }}"; do
+            if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
+              echo "CI Gate failed because a stack check failed."
+              exit 1
+            fi
+          done
+          echo "All CI checks passed!"
