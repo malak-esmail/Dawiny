@@ -7,6 +7,38 @@ on:
     branches: [main]
 
 jobs:
+  tests-check:
+    name: PR Tests Required Check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify PR includes tests when production code changes
+        run: |
+          changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          echo "Changed files:"
+          echo "$changed"
+
+          test_files=$(echo "$changed" | grep -E '(^|/)tests/|/__tests__/|Test\.cs$|Tests\.cs$|Test\.php$|\.(test|spec)\.(js|ts|jsx|tsx)$|(^|/)test_.*\.py$|_test\.py$|_test\.dart$' || true)
+
+          prod_files=$(echo "$changed" \
+            | grep -E '\.(cs|php|js|ts|jsx|tsx|py|dart)$' \
+            | grep -vE '(^|/)tests/|/__tests__/|Test\.cs$|Tests\.cs$|Test\.php$|\.(test|spec)\.(js|ts|jsx|tsx)$|(^|/)test_.*\.py$|_test\.py$|_test\.dart$|/Migrations/|/migrations/|/wwwroot/' \
+            || true)
+
+          echo "Production code changed:"
+          echo "$prod_files"
+          echo "Test files changed:"
+          echo "$test_files"
+
+          if [ -n "$prod_files" ] && [ -z "$test_files" ]; then
+            echo "::error::Production code was modified or added without any matching test files. Please add or update tests before merging to main."
+            exit 1
+          fi
+
   dotnet-ci:
     name: .NET Build & Test
     runs-on: ubuntu-latest
@@ -57,8 +89,14 @@ jobs:
               cd "$dir"
               composer install --no-interaction --prefer-dist
               find . -name "*.php" -not -path "./vendor/*" -print0 | xargs -0 -n1 php -l
-              if [ -f artisan ] && [ -d tests ]; then
+              if [ ! -d tests ]; then
+                echo "::error::PHP/Laravel project in $dir is missing a tests/ directory."
+                exit 1
+              fi
+              if [ -f artisan ]; then
                 php artisan test
+              else
+                ./vendor/bin/phpunit
               fi
             )
           done
@@ -94,15 +132,19 @@ jobs:
                 const { execSync } = require('child_process');
                 const pkg = require('./package.json');
                 const scripts = pkg.scripts || {};
+                if (!scripts.test || scripts.test.includes('no test specified')) {
+                  console.error('Missing real test script in ' + process.cwd());
+                  process.exit(1);
+                }
                 const runIfExists = (name) => {
-                  if (scripts[name] && !scripts[name].includes('no test specified')) {
+                  if (scripts[name]) {
                     console.log('Running npm run ' + name);
                     execSync('npm run ' + name, { stdio: 'inherit' });
                   }
                 };
                 runIfExists('lint');
                 runIfExists('build');
-                runIfExists('test');
+                execSync('npm test -- --watchAll=false --passWithNoTests=false', { stdio: 'inherit' });
               "
             )
           done
@@ -135,28 +177,31 @@ jobs:
             (
               cd "$dir"
               if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-              if [ -d tests ] || ls test_*.py *_test.py >/dev/null 2>&1; then
-                pip install pytest
-                pytest
+              if [ ! -d tests ] && ! ls test_*.py *_test.py >/dev/null 2>&1; then
+                echo "::error::Python project in $dir is missing tests."
+                exit 1
               fi
+              pip install pytest
+              pytest
             )
           done
 
   ci-gate:
     name: CI Gate
-    needs: [dotnet-ci, php-laravel-ci, node-ci, python-ai-ci]
+    needs: [tests-check, dotnet-ci, php-laravel-ci, node-ci, python-ai-ci]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Verify all stack checks passed
         run: |
+          echo "tests-check: ${{ needs.tests-check.result }}"
           echo "dotnet: ${{ needs.dotnet-ci.result }}"
           echo "php-laravel: ${{ needs.php-laravel-ci.result }}"
           echo "node: ${{ needs.node-ci.result }}"
           echo "python-ai: ${{ needs.python-ai-ci.result }}"
-          for result in "${{ needs.dotnet-ci.result }}" "${{ needs.php-laravel-ci.result }}" "${{ needs.node-ci.result }}" "${{ needs.python-ai-ci.result }}"; do
+          for result in "${{ needs.tests-check.result }}" "${{ needs.dotnet-ci.result }}" "${{ needs.php-laravel-ci.result }}" "${{ needs.node-ci.result }}" "${{ needs.python-ai-ci.result }}"; do
             if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
-              echo "CI Gate failed because a stack check failed."
+              echo "CI Gate failed because a check failed."
               exit 1
             fi
           done
