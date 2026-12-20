@@ -22,11 +22,11 @@ jobs:
           echo "Changed files:"
           echo "$changed"
 
-          test_files=$(echo "$changed" | grep -E '(^|/)tests/|/__tests__/|Test\.cs$|Tests\.cs$|Test\.php$|\.(test|spec)\.(js|ts|jsx|tsx)$|(^|/)test_.*\.py$|_test\.py$|_test\.dart$' || true)
+          test_files=$(echo "$changed" | grep -E '(^|/)tests?/|/__tests__/|Test\.cs$|Tests\.cs$|Test\.php$|\.(test|spec)\.(js|ts|jsx|tsx)$|(^|/)test_.*\.py$|_test\.py$|_test\.dart$' || true)
 
           prod_files=$(echo "$changed" \
             | grep -E '\.(cs|php|js|ts|jsx|tsx|py|dart)$' \
-            | grep -vE '(^|/)tests/|/__tests__/|Test\.cs$|Tests\.cs$|Test\.php$|\.(test|spec)\.(js|ts|jsx|tsx)$|(^|/)test_.*\.py$|_test\.py$|_test\.dart$|/Migrations/|/migrations/|/wwwroot/' \
+            | grep -vE '(^|/)tests?/|/__tests__/|Test\.cs$|Tests\.cs$|Test\.php$|\.(test|spec)\.(js|ts|jsx|tsx)$|(^|/)test_.*\.py$|_test\.py$|_test\.dart$|(^|/)(Migrations|migrations|wwwroot|node_modules|vendor)/' \
             || true)
 
           echo "Production code changed:"
@@ -53,13 +53,13 @@ jobs:
             10.0.x
 
       - name: Restore dependencies
-        run: dotnet restore Dawiny.slnx
+        run: dotnet restore services/dotnet/Dawiny.slnx
 
       - name: Build solution
-        run: dotnet build Dawiny.slnx --no-restore --configuration Release
+        run: dotnet build services/dotnet/Dawiny.slnx --no-restore --configuration Release
 
       - name: Run all tests
-        run: dotnet test Dawiny.slnx --no-build --configuration Release --verbosity normal
+        run: dotnet test services/dotnet/Dawiny.slnx --no-build --configuration Release --verbosity normal
 
   php-laravel-ci:
     name: Laravel / PHP Check
@@ -70,7 +70,7 @@ jobs:
       - name: Detect PHP / Laravel projects
         id: detect
         run: |
-          files=$(find . -maxdepth 4 -name "composer.json" -not -path "*/vendor/*" | tr '\n' ' ')
+          files=$(find . -maxdepth 5 -name "composer.json" -not -path "*/vendor/*" | tr '\n' ' ')
           echo "files=$files" >> "$GITHUB_OUTPUT"
 
       - name: Setup PHP
@@ -110,7 +110,7 @@ jobs:
       - name: Detect Node.js projects
         id: detect
         run: |
-          files=$(find . -maxdepth 4 -name "package.json" -not -path "*/node_modules/*" | tr '\n' ' ')
+          files=$(find . -maxdepth 5 -name "package.json" -not -path "*/node_modules/*" | tr '\n' ' ')
           echo "files=$files" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
@@ -144,7 +144,7 @@ jobs:
                 };
                 runIfExists('lint');
                 runIfExists('build');
-                execSync('npm test -- --watchAll=false --passWithNoTests=false', { stdio: 'inherit' });
+                execSync('npm test', { stdio: 'inherit' });
               "
             )
           done
@@ -158,7 +158,7 @@ jobs:
       - name: Detect Python projects
         id: detect
         run: |
-          files=$(find . -maxdepth 4 \( -name "requirements.txt" -o -name "pyproject.toml" \) -not -path "*/.venv/*" | tr '\n' ' ')
+          files=$(find . -maxdepth 5 \( -name "requirements.txt" -o -name "pyproject.toml" \) -not -path "*/.venv/*" | tr '\n' ' ')
           echo "files=$files" >> "$GITHUB_OUTPUT"
 
       - name: Setup Python

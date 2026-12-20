@@ -1,30 +1,38 @@
-# Pharma / Dawiny Backend (.NET 8 Clean Architecture & Microservices)
+# Pharma / Dawiny Backend Monorepo
 
-Pharmacy & Medicine Delivery platform backend structured with **Clean Architecture**, **Central Package Management**, and **Database-per-Service Microservices** on **PostgreSQL**.
+Pharmacy & Medicine Delivery platform backend structured by stack (`services/dotnet`, `services/node`, `services/laravel`) with **Clean Architecture**, **Database-per-Service Microservices**, and automated GitHub Actions CI.
 
 > **Team Documentation:** See [docs/BACKEND_DOCUMENTATION.md](./docs/BACKEND_DOCUMENTATION.md) for complete API contracts, architecture diagrams, PostgreSQL database schema, error codes, testing, and Postman setup.
 
-## Live Deployment (`Identity.API v1`)
+## Live Deployment (`Identity.API v1` — `.NET`)
 - **Base URL:** `https://pharma-identity.runasp.net`
 - **Swagger UI:** https://pharma-identity.runasp.net/swagger/index.html
 - **Health Check:** https://pharma-identity.runasp.net/health
 
-## Solution Structure
+## Repository Structure
 
 ```text
 Dawiny/
-├── .github/workflows/ci.yml               # GitHub Actions CI (Build + 55 Tests)
+├── .github/workflows/ci.yml               # GitHub Actions CI (PR tests check + .NET, Node, Laravel, Python)
 ├── docs/
 │   ├── BACKEND_DOCUMENTATION.md           # Full team documentation
 │   ├── dawiny-schema.drawio               # Editable ERD for all microservices
 │   └── postman/                           # Ready-to-import Postman collection & environment
-├── src/
-│   ├── BuildingBlocks/
-│   │   └── Dawiny.BuildingBlocks        # BaseEntity, ISoftDeletable, Result, PagedList, AuditLog, ICacheService
-│   └── Services/
-│       └── Identity/                      # Implemented (Domain, Application, Infrastructure, API)
-└── tests/
-    └── Identity/                          # ArchitectureTests (5), UnitTests (35), IntegrationTests (15)
+└── services/
+    ├── dotnet/                            # ASP.NET Core 8 (Identity, Pharmacy, Inventory, Ordering)
+    │   ├── Dawiny.slnx
+    │   ├── Directory.Build.props          # Shared .NET 8 / Nullable / ImplicitUsings settings
+    │   ├── Directory.Packages.props       # Central Package Management (CPM)
+    │   ├── dotnet-tools.json
+    │   ├── src/
+    │   │   ├── BuildingBlocks/
+    │   │   │   └── Dawiny.BuildingBlocks/
+    │   │   └── Services/
+    │   │       └── Identity/              # Implemented (Domain, Application, Infrastructure, API)
+    │   └── tests/
+    │       └── Identity/                  # ArchitectureTests (5), UnitTests (35), IntegrationTests (15)
+    ├── node/                              # Node.js backend services (Caregiver APIs, Notifications, AI orchestration)
+    └── laravel/                           # PHP / Laravel backend services (Patient & Medication tracking)
 ```
 
 ## Implemented Endpoints (`Identity.API v1`)
