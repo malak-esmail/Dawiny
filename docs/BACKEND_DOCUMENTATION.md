@@ -78,36 +78,40 @@ flowchart TD
 Dawiny/
 ├── .github/
 │   └── workflows/
-│       └── ci.yml                             # GitHub Actions CI (Build + 55 Tests)
+│       └── ci.yml                             # GitHub Actions CI (PR Tests Check + .NET, Node, Laravel, Python)
 ├── docs/
 │   ├── BACKEND_DOCUMENTATION.md               # This team documentation
 │   ├── dawiny-schema.drawio                   # Full 9-service editable ERD diagram
 │   └── postman/
 │       ├── Dawiny.Identity.postman_collection.json
 │       └── Dawiny.Local.postman_environment.json
-├── src/
-│   ├── BuildingBlocks/
-│   │   └── Dawiny.BuildingBlocks/
-│   │       ├── Auditing/AuditLog.cs           # AuditLog, AuditIgnoreAttribute, ICurrentUserService
-│   │       ├── Caching/ICacheService.cs       # Future caching abstraction
-│   │       ├── Common/                        # BaseEntity, ISoftDeletable
-│   │       ├── Pagination/PagedList.cs
-│   │       └── Results/                       # Result, Error
-│   └── Services/
-│       └── Identity/
-│           ├── Identity.Domain/               # User, UserAddress, RefreshToken, OtpVerification, OtpPurpose
-│           ├── Identity.Application/          # AuthService, ProfileService, AddressService, DTOs, Validators
-│           ├── Identity.Infrastructure/       # IdentityDbContext, Migrations, Repositories, JWT, Google, Storage
-│           └── Identity.API/                  # Controllers, Extensions, GlobalExceptionMiddleware, Program.cs
-├── tests/
-│   └── Identity/
-│       ├── Identity.ArchitectureTests/        # 5 tests (Clean Architecture boundaries)
-│       ├── Identity.UnitTests/                # 35 tests (Domain, Validators, Application Services)
-│       └── Identity.IntegrationTests/         # 15 tests (End-to-end HTTP + Auth + CORS + DB + Storage)
-├── Directory.Build.props                      # Shared .NET 8 / Nullable / ImplicitUsings settings
-├── Directory.Packages.props                   # Central Package Management (CPM)
-├── Dawiny.slnx                                # .NET Solution file
-└── README.md
+└── services/
+    ├── dotnet/                                # ASP.NET Core 8 backend services
+    │   ├── src/
+    │   │   ├── BuildingBlocks/
+    │   │   │   └── Dawiny.BuildingBlocks/
+    │   │   │       ├── Auditing/AuditLog.cs   # AuditLog, AuditIgnoreAttribute, ICurrentUserService
+    │   │       ├── Caching/ICacheService.cs
+    │   │       ├── Common/                # BaseEntity, ISoftDeletable
+    │   │       ├── Pagination/PagedList.cs
+    │   │       └── Results/               # Result, Error
+    │   │   └── Services/
+    │   │       └── Identity/
+    │   │           ├── Identity.Domain/       # User, UserAddress, RefreshToken, OtpVerification, OtpPurpose
+    │   │           ├── Identity.Application/  # AuthService, ProfileService, AddressService, DTOs, Validators
+    │   │           ├── Identity.Infrastructure/ # IdentityDbContext, Migrations, Repositories, JWT, Google, Storage
+    │   │           └── Identity.API/          # Controllers, Extensions, GlobalExceptionMiddleware, Program.cs
+    │   ├── tests/
+    │   │   └── Identity/
+    │   │       ├── Identity.ArchitectureTests/ # 5 tests (Clean Architecture boundaries)
+    │   │       ├── Identity.UnitTests/        # 35 tests (Domain, Validators, Application Services)
+    │       └── Identity.IntegrationTests/ # 15 tests (End-to-end HTTP + Auth + CORS + DB + Storage)
+    │   ├── Directory.Build.props              # Shared .NET 8 / Nullable / ImplicitUsings settings
+    │   ├── Directory.Packages.props           # Central Package Management (CPM)
+    │   ├── dotnet-tools.json
+    │   └── Dawiny.slnx                        # .NET Solution file
+    ├── node/                                  # Node.js services (Caregiver APIs, Notifications, AI orchestration)
+    └── laravel/                               # PHP / Laravel services (Patient & Medication tracking)
 ```
 
 ---
@@ -369,9 +373,10 @@ Validation errors return HTTP `400` with an `errors` dictionary (`ValidationProb
 
 ### GitHub Actions CI (`.github/workflows/ci.yml`)
 Every `push` or `pull_request` targeting `main` automatically runs on `ubuntu-latest`:
-1. `dotnet restore Dawiny.slnx`
-2. `dotnet build Dawiny.slnx --no-restore --configuration Release`
-3. `dotnet test Dawiny.slnx --no-build --configuration Release`
+1. `dotnet restore services/dotnet/Dawiny.slnx`
+2. `dotnet build services/dotnet/Dawiny.slnx --no-restore --configuration Release`
+3. `dotnet test services/dotnet/Dawiny.slnx --no-build --configuration Release`
+4. Auto-detects `package.json` (`services/node/`) and `composer.json` (`services/laravel/`) to lint, build, and run their test suites, and verifies PRs with production changes include tests.
 
 ---
 
@@ -392,17 +397,18 @@ Every `push` or `pull_request` targeting `main` automatically runs on `ubuntu-la
 1. Prerequisites: `.NET 8 SDK`, `.NET 10 SDK` (for `.slnx` CLI support), and `PostgreSQL`.
 2. Configure your local PostgreSQL connection string safely in **User Secrets** (never commit passwords):
    ```powershell
-   dotnet user-secrets set "ConnectionStrings:IdentityDb" "Host=localhost;Port=5432;Database=DawinyIdentityDb;Username=postgres;Password=YOUR_PASSWORD" --project src/Services/Identity/Identity.API/Identity.API.csproj
+   dotnet user-secrets set "ConnectionStrings:IdentityDb" "Host=localhost;Port=5432;Database=DawinyIdentityDb;Username=postgres;Password=YOUR_PASSWORD" --project services/dotnet/src/Services/Identity/Identity.API/Identity.API.csproj
    ```
 3. Apply migrations & run:
    ```powershell
+   cd services/dotnet
    dotnet tool restore
    dotnet tool run dotnet-ef database update --project src/Services/Identity/Identity.Infrastructure --startup-project src/Services/Identity/Identity.API
    dotnet run --project src/Services/Identity/Identity.API
    ```
 4. Run all tests:
    ```powershell
-   dotnet test Dawiny.slnx
+   dotnet test services/dotnet/Dawiny.slnx
    ```
 
 ---
