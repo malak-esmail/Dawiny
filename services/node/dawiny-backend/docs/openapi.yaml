@@ -1,0 +1,581 @@
+openapi: 3.0.3
+info:
+  title: Dawiny Node.js Backend API
+  version: 1.0.0
+  description: |
+    App-facing APIs for Caregiver Links, Notifications, and AI Prescription Scanning.
+    Currently uses the temporary `x-user-id` dev header until central JWT verification
+    from the .NET Identity Service (`https://pharma-identity.runasp.net`) is enabled.
+servers:
+  - url: http://localhost:4000
+    description: Local Development Server
+
+tags:
+  - name: Health
+    description: Server and PostgreSQL health check
+  - name: Caregivers
+    description: Caregiver-to-patient linking, consent approval, and permissions
+  - name: Notifications
+    description: User and caregiver notifications with object-level authorization
+  - name: Prescriptions
+    description: Upload, AI extraction (mockable), review, and confirmation workflow
+
+security:
+  - DevUserIdHeader: []
+
+components:
+  securitySchemes:
+    DevUserIdHeader:
+      type: apiKey
+      in: header
+      name: x-user-id
+      description: Temporary UUID caller identity (replaced by Bearer JWT once Identity roles are finalized)
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Planned production auth using JWTs issued by Identity.API (.NET 8)
+
+  schemas:
+    StandardError:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: VALIDATION_ERROR
+            message:
+              type: string
+              example: Request validation failed.
+            details:
+              nullable: true
+
+    CaregiverLink:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        patientUserId:
+          type: string
+          format: uuid
+        caregiverUserId:
+          type: string
+          format: uuid
+        relationship:
+          type: string
+          example: Daughter
+        permissionLevel:
+          type: string
+          enum: [ViewOnly, FullManage]
+        pairingCode:
+          type: string
+          example: DWNY-PAIR-1001
+        canViewSchedule:
+          type: boolean
+        canOrder:
+          type: boolean
+        status:
+          type: string
+          enum: [Pending, Active, Revoked]
+        approvedAt:
+          type: string
+          format: date-time
+          nullable: true
+        revokedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    Notification:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          example: Prescription Ready for Review
+        body:
+          type: string
+          example: Your scan extracted 2 item(s). Please verify before starting reminders.
+        type:
+          type: string
+          enum: [Order, Approval, MedReminder, Rx, MissedDose, System]
+        referenceId:
+          type: string
+          format: uuid
+          nullable: true
+        isRead:
+          type: boolean
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    CatalogCandidate:
+      type: object
+      properties:
+        catalogId:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+          example: Augmentin 1g
+        confidenceScore:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 1
+          example: 0.94
+
+    PrescriptionItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        prescriptionId:
+          type: string
+          format: uuid
+        selectedCatalogId:
+          type: string
+          format: uuid
+          nullable: true
+        medicine:
+          type: string
+          example: Augmentin 1g
+        strength:
+          type: string
+          nullable: true
+          example: 1000 mg
+        dose:
+          type: string
+          nullable: true
+          example: 1 tablet
+        frequency:
+          type: string
+          nullable: true
+          example: Every 12 hours
+        frequencyHours:
+          type: integer
+          nullable: true
+          example: 12
+        duration:
+          type: string
+          nullable: true
+          example: 7 days
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogCandidate'
+        uncertaintyFlags:
+          type: array
+          items:
+            type: string
+          example: [blurry_text, missing_strength]
+        confidenceScore:
+          type: number
+          nullable: true
+          example: 0.94
+        needsReview:
+          type: boolean
+        isConfirmed:
+          type: boolean
+        isSelected:
+          type: boolean
+
+    Prescription:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        patientUserId:
+          type: string
+          format: uuid
+        originalImageUrl:
+          type: string
+        originalFilename:
+          type: string
+        mimeType:
+          type: string
+          example: image/jpeg
+        fileSizeBytes:
+          type: integer
+        rawOcrText:
+          type: string
+          nullable: true
+        doctorName:
+          type: string
+          nullable: true
+        issuedDate:
+          type: string
+          format: date
+          nullable: true
+        status:
+          type: string
+          enum: [uploaded, processing, needs_review, confirmed, failed]
+        failureReason:
+          type: string
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PrescriptionItem'
+
+paths:
+  /api/health:
+    get:
+      tags: [Health]
+      summary: Check server and PostgreSQL connectivity
+      security: []
+      responses:
+        '200':
+          description: Service and database are healthy
+
+  /api/caregivers/links:
+    post:
+      tags: [Caregivers]
+      summary: Link a caregiver to a patient (creates Pending request)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [patientUserId, caregiverUserId, relationship]
+              properties:
+                patientUserId:
+                  type: string
+                  format: uuid
+                  example: 11111111-1111-4111-8111-111111111111
+                caregiverUserId:
+                  type: string
+                  format: uuid
+                  example: 44444444-4444-4444-8444-444444444444
+                relationship:
+                  type: string
+                  example: Brother
+                permissionLevel:
+                  type: string
+                  enum: [ViewOnly, FullManage]
+                  default: ViewOnly
+      responses:
+        '201':
+          description: Caregiver link created in Pending status
+        '400':
+          description: Validation error
+        '403':
+          description: Caller is neither the patient nor caregiver
+        '409':
+          description: Link already exists
+
+  /api/caregivers/{caregiverId}/patients:
+    get:
+      tags: [Caregivers]
+      summary: List patients linked to a caregiver
+      parameters:
+        - in: path
+          name: caregiverId
+          required: true
+          schema:
+            type: string
+            format: uuid
+          example: 33333333-3333-4333-8333-333333333333
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [Pending, Active, Revoked]
+      responses:
+        '200':
+          description: Linked patients list
+        '403':
+          description: Forbidden (caller does not match caregiverId)
+
+  /api/caregivers/links/{linkId}:
+    patch:
+      tags: [Caregivers]
+      summary: Approve/revoke caregiver access or update permissions
+      parameters:
+        - in: path
+          name: linkId
+          required: true
+          schema:
+            type: string
+            format: uuid
+          example: bbbb0002-bbbb-4bbb-8bbb-bbbbbbbb0002
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum: [Active, Revoked]
+                permissionLevel:
+                  type: string
+                  enum: [ViewOnly, FullManage]
+                canViewSchedule:
+                  type: boolean
+                canOrder:
+                  type: boolean
+      responses:
+        '200':
+          description: Updated caregiver link
+        '403':
+          description: Only the patient can approve or change permissions
+        '404':
+          description: Link not found
+
+  /api/notifications:
+    get:
+      tags: [Notifications]
+      summary: List notifications for a user (patient or Active caregiver)
+      parameters:
+        - in: query
+          name: userId
+          schema:
+            type: string
+            format: uuid
+          description: Target patient UUID (defaults to caller x-user-id)
+        - in: query
+          name: unread
+          schema:
+            type: string
+            enum: ['true', 'false']
+        - in: query
+          name: type
+          schema:
+            type: string
+            enum: [Order, Approval, MedReminder, Rx, MissedDose, System]
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 25
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: List of notifications
+        '403':
+          description: Caller is neither the patient nor an Active caregiver
+
+    post:
+      tags: [Notifications]
+      summary: Create a notification triggered by a medication or prescription event
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, title, body, type]
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+                  example: 11111111-1111-4111-8111-111111111111
+                title:
+                  type: string
+                  example: Missed Dose Alert
+                body:
+                  type: string
+                  example: Concor 5mg scheduled for 09:00 AM was not logged.
+                type:
+                  type: string
+                  enum: [Order, Approval, MedReminder, Rx, MissedDose, System]
+                referenceId:
+                  type: string
+                  format: uuid
+                  nullable: true
+      responses:
+        '201':
+          description: Notification created
+        '403':
+          description: Forbidden
+
+  /api/notifications/{id}/read:
+    patch:
+      tags: [Notifications]
+      summary: Mark a notification as read
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+          example: 99990001-9999-4999-8999-999999990001
+      responses:
+        '200':
+          description: Notification marked as read
+        '403':
+          description: Forbidden
+        '404':
+          description: Notification not found
+
+  /api/prescriptions/scan:
+    post:
+      tags: [Prescriptions]
+      summary: Upload prescription image and extract draft items via AI service
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image:
+                  type: string
+                  format: binary
+                  description: Allowed types JPEG, PNG, WEBP, PDF (max 5 MB)
+                patientUserId:
+                  type: string
+                  format: uuid
+                doctorName:
+                  type: string
+                issuedDate:
+                  type: string
+                  format: date
+                mockScenario:
+                  type: string
+                  enum: [normal, low_confidence, timeout, error]
+                  description: Used only when AI_EXTRACTOR_MODE=mock
+      responses:
+        '201':
+          description: Saved draft with status needs_review
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/Prescription'
+        '400':
+          description: Invalid MIME type or missing file
+        '413':
+          description: File exceeds maximum size limit
+        '502':
+          description: AI extraction failed or timed out (record saved with status failed)
+
+  /api/prescriptions/{id}:
+    get:
+      tags: [Prescriptions]
+      summary: Fetch scan status, extracted items, candidates, and warnings
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+          example: cccc0001-cccc-4ccc-8ccc-cccccccc0001
+      responses:
+        '200':
+          description: Prescription details
+        '403':
+          description: Forbidden
+        '404':
+          description: Prescription not found
+
+  /api/prescriptions/{id}/confirm:
+    patch:
+      tags: [Prescriptions]
+      summary: Confirm reviewed items, create medication plan(s), and trigger Rx notification
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+          example: cccc0001-cccc-4ccc-8ccc-cccccccc0001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                doctorName:
+                  type: string
+                  nullable: true
+                issuedDate:
+                  type: string
+                  format: date
+                  nullable: true
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [itemId, selectedCatalogId, medicineName, dose, frequencyHours]
+                    properties:
+                      itemId:
+                        type: string
+                        format: uuid
+                        example: dddd0001-dddd-4ddd-8ddd-dddddddd0001
+                      selectedCatalogId:
+                        type: string
+                        format: uuid
+                        example: aaaa0001-aaaa-4aaa-8aaa-aaaaaaaa0001
+                      medicineName:
+                        type: string
+                        example: Augmentin 1g
+                      strength:
+                        type: string
+                        nullable: true
+                        example: 1000 mg
+                      dose:
+                        type: string
+                        example: 1 tablet after meals
+                      frequencyHours:
+                        type: integer
+                        example: 12
+                      durationType:
+                        type: string
+                        enum: [Days, Strips, Ongoing]
+                        default: Days
+                      durationValue:
+                        type: integer
+                        nullable: true
+                        example: 7
+                      isSelected:
+                        type: boolean
+                        default: true
+      responses:
+        '200':
+          description: Prescription confirmed and medication plan(s) created
+        '403':
+          description: Requires patient or FullManage caregiver access
+        '404':
+          description: Prescription or item not found
+        '409':
+          description: Already confirmed or failed scan
