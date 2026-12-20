@@ -80,6 +80,9 @@ dawiny-backend/
 
 ## Auth Mode (Temporary Dev Header)
 
+> **Caregiver Onboarding Note (MVP):** Caregiver account credentials are managed strictly by the `.NET` Identity Service (never stored in Node.js). For MVP, patients may provision an initial caregiver login; replacing this with an invite/OTP password-setup flow is recommended for production.
+
+
 Until central JWT claims (`Role` including `Caregiver`) are finalized in the **.NET Identity Service** (`https://pharma-identity.runasp.net`), protected routes read caller identity from:
 
 ```http

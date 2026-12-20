@@ -82,6 +82,11 @@ Once the `.NET` Identity Service (`https://pharma-identity.runasp.net`) includes
 
 ## 4. API Endpoints Reference
 
+### Run Automated Tests
+Runs 21 unit and integration tests using Node's built-in `node:test` runner (no live database required):
+```bash
+npm test 
+```
 ### 4.1 Health
 
 #### `GET /api/health`
