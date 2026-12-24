@@ -98,7 +98,7 @@ Dawiny/
     │   │   └── Services/
     │   │       └── Identity/
     │   │           ├── Identity.Domain/       # User, UserAddress, RefreshToken, OtpVerification, OtpPurpose
-    │   │           ├── Identity.Application/  # AuthService, ProfileService, AddressService, DTOs, Validators
+    │   │           ├── Identity.Application/  # AuthService, AddressService, DTOs, Validators
     │   │           ├── Identity.Infrastructure/ # IdentityDbContext, Migrations, Repositories, JWT, Google, Storage
     │   │           └── Identity.API/          # Controllers, Extensions, GlobalExceptionMiddleware, Program.cs
     │   ├── tests/
@@ -195,7 +195,7 @@ erDiagram
 ```
 
 ### Important Database Rules
-- **Soft Delete & Re-Registration:** Calling `DELETE /api/v1/profile` marks the user `IsDeleted = true`, `IsActive = false`, and revokes all active refresh tokens. The same email or phone can register again later as a completely independent account with a **new `User.Id`**.
+- **Soft Delete & Re-Registration:** Soft-deleted users (`IsDeleted = true`, `IsActive = false`) allow re-registering the same email or phone later as a completely independent account with a **new `User.Id`**.
 - **Default Address Promotion:** The first address created for a user is automatically `IsDefault = true`. Deleting the default address promotes the next most recent active address automatically.
 - **Audit Security:** `PasswordHash`, `RefreshToken.Token`, `OtpVerification.CodeHash`, and `OtpVerification.ResetTokenHash` are decorated with `[AuditIgnore]` so secrets are never written to `AuditLogs`.
 
@@ -230,9 +230,8 @@ Validation errors return HTTP `400` with an `errors` dictionary (`ValidationProb
 | `Auth.OtpLocked` | `403` | Exceeded 5 failed OTP attempts; request a new OTP |
 | `Auth.ResetTokenInvalid` / `Expired` | `400` | Reset token invalid, already used, or >15 min old |
 | `Auth.GoogleFailed` | `401` | Google ID token invalid or expired |
-| `Profile.NotFound` / `Address.NotFound` | `404` | Record not found (or soft-deleted) |
-| `Profile.PhoneExists` | `409` | Phone already in use by another active account |
-| `Profile.WrongPassword` | `400` | Current password is incorrect |
+| `Address.NotFound` | `404` | Address record not found (or soft-deleted) |
+| `Auth.WrongPassword` | `400` | Current password is incorrect |
 
 ---
 
@@ -248,6 +247,7 @@ Validation errors return HTTP `400` with an `errors` dictionary (`ValidationProb
 | `POST` | `/api/v1/auth/resend-otp` | Public | Generate and send a fresh 6-digit OTP |
 | `POST` | `/api/v1/auth/verify-otp` | Public | Verify 6-digit OTP (max 5 attempts) and return `resetToken` |
 | `POST` | `/api/v1/auth/reset-password` | Public | Reset password using `resetToken` (valid 15 min) and revoke all tokens |
+| `PUT` | `/api/v1/auth/change-password` | Bearer | Change current password (`{ currentPassword, newPassword, confirmPassword }`) and revoke refresh tokens |
 | `POST` | `/api/v1/auth/google` | Public | Sign in or create/link account using Google `idToken` |
 
 #### Key Auth Payloads
@@ -312,25 +312,7 @@ Validation errors return HTTP `400` with an `errors` dictionary (`ValidationProb
 
 ---
 
-### 6.2 Profile & Activity Endpoints (`/api/v1/profile`) — All Require Bearer Auth
-
-| Method | Endpoint | Body / Params | Success Response |
-| --- | --- | --- | --- |
-| `GET` | `/api/v1/profile` | — | `200 OK` (`ProfileDto`) |
-| `PUT` | `/api/v1/profile` | `{ "fullName": "...", "phoneNumber": "..." }` | `200 OK` (`ProfileDto`) |
-| `PUT` | `/api/v1/profile/change-password` | `{ "currentPassword", "newPassword", "confirmPassword" }` | `204 No Content` |
-| `POST` | `/api/v1/profile/avatar` | `multipart/form-data` key `file` (`.jpg/.jpeg/.png/.webp`) | `200 OK` `{ "avatarUrl": "/avatars/..." }` |
-| `DELETE` | `/api/v1/profile/avatar` | — | `204 No Content` |
-| `GET` | `/api/v1/profile/audit-logs` | Query: `pageNumber=1&pageSize=20` | `200 OK` (`PagedList<AuditLogDto>`) |
-| `DELETE` | `/api/v1/profile` | — | `204 No Content` (Soft-deletes account) |
-
-> **Rendering Avatars on Frontend/Mobile:**  
-> Prepend the server Base URL to `avatarUrl`:  
-> `https://pharma-identity.runasp.net` + `/avatars/{userId}/{fileName}`
-
----
-
-### 6.3 Addresses Endpoints (`/api/v1/addresses`) — All Require Bearer Auth
+### 6.2 Addresses Endpoints (`/api/v1/addresses`) — All Require Bearer Auth
 
 | Method | Endpoint | Body | Success Response |
 | --- | --- | --- | --- |
@@ -367,9 +349,9 @@ Validation errors return HTTP `400` with an `errors` dictionary (`ValidationProb
 ### Test Suites (`55 / 55 Passing`)
 | Project | Count | What It Covers |
 | --- | --- | --- |
-| `Identity.UnitTests` | 35 | Domain rules (`User`, `UserAddress`, `RefreshToken`, `AuditLog`), FluentValidation, `AuthService`, `ProfileService`, `AddressService` |
-| `Identity.ArchitectureTests` | 5 | Enforces Clean Architecture layer boundaries (`NetArchTest.Rules`), `BaseEntity` inheritance, Controller naming |
-| `Identity.IntegrationTests` | 15 | Full HTTP pipeline via `WebApplicationFactory` + SQLite In-Memory: auth, token rotation, soft-delete + re-registration, avatar upload/delete, CORS preflight, audit log isolation & secret masking |
+| `Identity.UnitTests` | Domain rules (`User`, `UserAddress`, `RefreshToken`, `AuditLog`), FluentValidation, `AuthService`, `AddressService` |
+| `Identity.ArchitectureTests` | Enforces Clean Architecture layer boundaries (`NetArchTest.Rules`), `BaseEntity` inheritance, Controller naming |
+| `Identity.IntegrationTests` | Full HTTP pipeline via `WebApplicationFactory` + SQLite In-Memory: auth, token rotation, soft-delete + re-registration, CORS preflight, audit log isolation & secret masking |
 
 ### GitHub Actions CI (`.github/workflows/ci.yml`)
 Every `push` or `pull_request` targeting `main` automatically runs on `ubuntu-latest`:
@@ -383,7 +365,7 @@ Every `push` or `pull_request` targeting `main` automatically runs on `ubuntu-la
 ## 8. Postman Setup for the Team
 
 1. Import both files from `docs/postman/`:
-   - [`Dawiny.Identity.postman_collection.json`](./postman/Dawiny.Identity.postman_collection.json) (organized into `Auth`, `Profile`, `Addresses`)
+   - [`Dawiny.Identity.postman_collection.json`](./postman/Dawiny.Identity.postman_collection.json) (organized into `Auth`, `Addresses`)
    - [`Dawiny.Local.postman_environment.json`](./postman/Dawiny.Local.postman_environment.json)
 2. Select the **`Dawiny Local`** environment and set `baseUrl` to:
    - `https://pharma-identity.runasp.net` (to test against the live server), or

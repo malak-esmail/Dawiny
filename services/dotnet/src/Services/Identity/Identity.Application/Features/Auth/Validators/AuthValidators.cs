@@ -40,3 +40,14 @@ public sealed class ResetPasswordRequestValidator : AbstractValidator<ResetPassw
             .WithMessage("Passwords do not match.");
     }
 }
+
+public sealed class ChangePasswordRequestValidator : AbstractValidator<ChangePasswordRequest>
+{
+    public ChangePasswordRequestValidator()
+    {
+        RuleFor(x => x.NewPassword).NotEmpty().MinimumLength(8);
+        RuleFor(x => x.ConfirmPassword)
+            .Equal(x => x.NewPassword)
+            .WithMessage("Passwords do not match.");
+    }
+}

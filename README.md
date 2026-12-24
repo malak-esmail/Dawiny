@@ -40,12 +40,7 @@ Dawiny/
 ### Auth (`/api/v1/auth`)
 - `POST /register` | `POST /login` | `POST /refresh-token` | `POST /logout`
 - `POST /forgot-password` | `POST /resend-otp` | `POST /verify-otp` | `POST /reset-password`
-- `POST /google`
-
-### Profile (`/api/v1/profile`)
-- `GET /` | `PUT /` | `PUT /change-password` | `DELETE /`
-- `POST /avatar` | `DELETE /avatar`
-- `GET /audit-logs`
+- `PUT /change-password` | `POST /google`
 
 ### Addresses (`/api/v1/addresses`)
 - `GET /` | `GET /default` | `GET /{id}` | `POST /` | `PUT /{id}` | `DELETE /{id}` | `PATCH /{id}/default`
