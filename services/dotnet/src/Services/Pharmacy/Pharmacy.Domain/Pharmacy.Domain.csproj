@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\BuildingBlocks\Dawiny.BuildingBlocks\Dawiny.BuildingBlocks.csproj" />
+  </ItemGroup>
+
+</Project>

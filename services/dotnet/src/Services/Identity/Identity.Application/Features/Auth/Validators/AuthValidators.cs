@@ -51,3 +51,17 @@ public sealed class ChangePasswordRequestValidator : AbstractValidator<ChangePas
             .WithMessage("Passwords do not match.");
     }
 }
+
+public sealed class CreateStaffUserRequestValidator : AbstractValidator<CreateStaffUserRequest>
+{
+    public CreateStaffUserRequestValidator()
+    {
+        RuleFor(x => x.FullName).NotEmpty().MinimumLength(2).MaximumLength(150);
+        RuleFor(x => x.Email).NotEmpty().EmailAddress();
+        RuleFor(x => x.PhoneNumber)
+            .Matches(@"^\+?[0-9]{10,15}$")
+            .When(x => !string.IsNullOrWhiteSpace(x.PhoneNumber))
+            .WithMessage("Invalid phone number format.");
+        RuleFor(x => x.Password).NotEmpty().MinimumLength(8);
+    }
+}

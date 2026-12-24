@@ -33,12 +33,26 @@ public sealed record ChangePasswordRequest(
 
 public sealed record GoogleLoginRequest(string IdToken);
 
+public sealed record CreateStaffUserRequest(
+    string FullName,
+    string Email,
+    string? PhoneNumber,
+    string Password);
+
+public sealed record CreateStaffUserResponse(
+    Guid UserId,
+    string FullName,
+    string Email,
+    string? PhoneNumber,
+    string Role);
+
 public sealed record UserSummaryDto(
     Guid Id,
     string FullName,
     string Email,
     string? PhoneNumber,
-    string? AvatarUrl);
+    string? AvatarUrl,
+    string Role);
 
 public sealed record AuthResponse(
     string AccessToken,

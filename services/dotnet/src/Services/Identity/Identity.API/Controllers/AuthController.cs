@@ -26,6 +26,33 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
         return result.ToActionResult();
     }
 
+    [HttpPost("register-pharmacy-owner")]
+    public async Task<IActionResult> RegisterPharmacyOwner(
+        [FromBody] RegisterRequest request,
+        [FromServices] IValidator<RegisterRequest> validator,
+        CancellationToken ct)
+    {
+        if (await validator.ValidateRequestAsync(request, ct) is { } invalid)
+            return invalid;
+
+        var result = await authService.RegisterPharmacyOwnerAsync(request, ct);
+        return result.ToActionResult();
+    }
+
+    [Authorize(Roles = "PharmacyOwner,Admin")]
+    [HttpPost("staff")]
+    public async Task<IActionResult> CreateStaffUser(
+        [FromBody] CreateStaffUserRequest request,
+        [FromServices] IValidator<CreateStaffUserRequest> validator,
+        CancellationToken ct)
+    {
+        if (await validator.ValidateRequestAsync(request, ct) is { } invalid)
+            return invalid;
+
+        var result = await authService.CreateStaffUserAsync(request, ct);
+        return result.ToActionResult();
+    }
+
     [HttpPost("login")]
     public async Task<IActionResult> Login(
         [FromBody] LoginRequest request,

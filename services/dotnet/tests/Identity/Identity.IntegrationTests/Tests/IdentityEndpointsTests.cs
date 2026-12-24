@@ -302,4 +302,35 @@ public sealed class IdentityEndpointsTests : IClassFixture<IdentityApiFactory>
             new RefreshTokenRequest(auth2.RefreshToken));
         afterLogout.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
+
+    [Fact]
+    public async Task RegisterRoles_And_CreateStaffEndpoint_ShouldEnforceRoleBoundaries()
+    {
+        var patientAuth = await RegisterUserAsync();
+        patientAuth.User.Role.Should().Be("Patient");
+
+        var staffByPatient = await SendAuthedAsync(
+            HttpMethod.Post,
+            "/api/v1/auth/staff",
+            patientAuth.AccessToken,
+            new CreateStaffUserRequest("Staff", $"staff_{Guid.NewGuid():N}@dawiny.com", null, "Password@123"));
+        staffByPatient.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var ownerEmail = $"owner_{Guid.NewGuid():N}@dawiny.com";
+        var ownerReg = await _client.PostAsJsonAsync("/api/v1/auth/register-pharmacy-owner",
+            new RegisterRequest("Pharmacy Owner", ownerEmail, null, "Password@123", "Password@123"));
+        ownerReg.StatusCode.Should().Be(HttpStatusCode.OK);
+        var ownerAuth = (await ownerReg.Content.ReadFromJsonAsync<AuthResponse>())!;
+        ownerAuth.User.Role.Should().Be("PharmacyOwner");
+
+        var staffEmail = $"staff_{Guid.NewGuid():N}@dawiny.com";
+        var staffRes = await SendAuthedAsync(
+            HttpMethod.Post,
+            "/api/v1/auth/staff",
+            ownerAuth.AccessToken,
+            new CreateStaffUserRequest("Branch Staff", staffEmail, null, "Password@123"));
+        staffRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var staff = (await staffRes.Content.ReadFromJsonAsync<CreateStaffUserResponse>())!;
+        staff.Role.Should().Be("PharmacyStaff");
+    }
 }

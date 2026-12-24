@@ -244,4 +244,37 @@ public sealed class AuthServiceTests
         user.PasswordHash.Should().Be("new-hash");
         await _refreshRepo.Received(1).RevokeAllForUserAsync(user.Id, Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task RegisterAsync_ShouldAssignPatientRole()
+    {
+        _passwordHasher.Hash("Password@123").Returns("hashed");
+
+        var result = await _sut.RegisterAsync(new RegisterRequest("Sara", "sara@dawiny.com", null, "Password@123", "Password@123"));
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.User.Role.Should().Be(UserRole.Patient.ToString());
+    }
+
+    [Fact]
+    public async Task RegisterPharmacyOwnerAsync_ShouldAssignPharmacyOwnerRole()
+    {
+        _passwordHasher.Hash("Password@123").Returns("hashed");
+
+        var result = await _sut.RegisterPharmacyOwnerAsync(new RegisterRequest("Owner", "owner@dawiny.com", null, "Password@123", "Password@123"));
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.User.Role.Should().Be(UserRole.PharmacyOwner.ToString());
+    }
+
+    [Fact]
+    public async Task CreateStaffUserAsync_ShouldAssignPharmacyStaffRole()
+    {
+        _passwordHasher.Hash("Password@123").Returns("hashed");
+
+        var result = await _sut.CreateStaffUserAsync(new CreateStaffUserRequest("Branch Staff", "staff@dawiny.com", "+201099999999", "Password@123"));
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Role.Should().Be(UserRole.PharmacyStaff.ToString());
+    }
 }

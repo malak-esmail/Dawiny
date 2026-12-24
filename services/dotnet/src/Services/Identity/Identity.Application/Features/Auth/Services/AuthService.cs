@@ -9,6 +9,8 @@ namespace Identity.Application.Features.Auth.Services;
 public interface IAuthService
 {
     Task<Result<AuthResponse>> RegisterAsync(RegisterRequest request, CancellationToken ct = default);
+    Task<Result<AuthResponse>> RegisterPharmacyOwnerAsync(RegisterRequest request, CancellationToken ct = default);
+    Task<Result<CreateStaffUserResponse>> CreateStaffUserAsync(CreateStaffUserRequest request, CancellationToken ct = default);
     Task<Result<AuthResponse>> LoginAsync(LoginRequest request, CancellationToken ct = default);
     Task<Result<AuthResponse>> RefreshTokenAsync(RefreshTokenRequest request, CancellationToken ct = default);
     Task<Result> LogoutAsync(LogoutRequest request, CancellationToken ct = default);
@@ -32,26 +34,78 @@ public sealed class AuthService(
 {
     private const int MaxOtpAttempts = 5;
 
-    public async Task<Result<AuthResponse>> RegisterAsync(RegisterRequest request, CancellationToken ct = default)
+    public Task<Result<AuthResponse>> RegisterAsync(RegisterRequest request, CancellationToken ct = default)
+        => RegisterWithRoleAsync(request, UserRole.Patient, ct);
+
+    public Task<Result<AuthResponse>> RegisterPharmacyOwnerAsync(RegisterRequest request, CancellationToken ct = default)
+        => RegisterWithRoleAsync(request, UserRole.PharmacyOwner, ct);
+
+    public async Task<Result<CreateStaffUserResponse>> CreateStaffUserAsync(CreateStaffUserRequest request, CancellationToken ct = default)
     {
-        var email = request.Email.Trim().ToLowerInvariant();
-        if (await userRepository.ExistsByEmailAsync(email, ct))
-            return Result.Failure<AuthResponse>(Error.Conflict("Auth.EmailExists", "Email is already registered."));
+        var creation = await CreateUserWithRoleAsync(
+            request.FullName,
+            request.Email,
+            request.PhoneNumber,
+            request.Password,
+            UserRole.PharmacyStaff,
+            ct);
 
-        if (!string.IsNullOrWhiteSpace(request.PhoneNumber) &&
-            await userRepository.ExistsByPhoneAsync(request.PhoneNumber.Trim(), ct))
-        {
-            return Result.Failure<AuthResponse>(Error.Conflict("Auth.PhoneExists", "Phone number is already registered."));
-        }
+        if (creation.IsFailure)
+            return Result.Failure<CreateStaffUserResponse>(creation.Error);
 
-        var passwordHash = passwordHasher.Hash(request.Password);
-        var user = User.Create(request.FullName, email, request.PhoneNumber, passwordHash);
+        await unitOfWork.SaveChangesAsync(ct);
 
-        await userRepository.AddAsync(user, ct);
-        var response = await IssueTokensAsync(user, ct);
+        var user = creation.Value;
+        return Result.Success(new CreateStaffUserResponse(
+            user.Id,
+            user.FullName,
+            user.Email,
+            user.PhoneNumber,
+            user.Role.ToString()));
+    }
+
+    private async Task<Result<AuthResponse>> RegisterWithRoleAsync(RegisterRequest request, UserRole role, CancellationToken ct)
+    {
+        var creation = await CreateUserWithRoleAsync(
+            request.FullName,
+            request.Email,
+            request.PhoneNumber,
+            request.Password,
+            role,
+            ct);
+
+        if (creation.IsFailure)
+            return Result.Failure<AuthResponse>(creation.Error);
+
+        var response = await IssueTokensAsync(creation.Value, ct);
         await unitOfWork.SaveChangesAsync(ct);
 
         return Result.Success(response);
+    }
+
+    private async Task<Result<User>> CreateUserWithRoleAsync(
+        string fullName,
+        string rawEmail,
+        string? phoneNumber,
+        string password,
+        UserRole role,
+        CancellationToken ct)
+    {
+        var email = rawEmail.Trim().ToLowerInvariant();
+        if (await userRepository.ExistsByEmailAsync(email, ct))
+            return Result.Failure<User>(Error.Conflict("Auth.EmailExists", "Email is already registered."));
+
+        if (!string.IsNullOrWhiteSpace(phoneNumber) &&
+            await userRepository.ExistsByPhoneAsync(phoneNumber.Trim(), ct))
+        {
+            return Result.Failure<User>(Error.Conflict("Auth.PhoneExists", "Phone number is already registered."));
+        }
+
+        var passwordHash = passwordHasher.Hash(password);
+        var user = User.Create(fullName, email, phoneNumber, passwordHash, role);
+        await userRepository.AddAsync(user, ct);
+
+        return Result.Success(user);
     }
 
     public async Task<Result<AuthResponse>> LoginAsync(LoginRequest request, CancellationToken ct = default)
@@ -232,6 +286,6 @@ public sealed class AuthService(
             accessToken,
             accessExp,
             refreshTokenValue,
-            new UserSummaryDto(user.Id, user.FullName, user.Email, user.PhoneNumber, user.AvatarUrl));
+            new UserSummaryDto(user.Id, user.FullName, user.Email, user.PhoneNumber, user.AvatarUrl, user.Role.ToString()));
     }
 }

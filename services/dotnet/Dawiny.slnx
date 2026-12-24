@@ -9,10 +9,21 @@
     <Project Path="src/Services/Identity/Identity.Domain/Identity.Domain.csproj" />
     <Project Path="src/Services/Identity/Identity.Infrastructure/Identity.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/Services/Pharmacy/">
+    <Project Path="src/Services/Pharmacy/Pharmacy.API/Pharmacy.API.csproj" />
+    <Project Path="src/Services/Pharmacy/Pharmacy.Application/Pharmacy.Application.csproj" />
+    <Project Path="src/Services/Pharmacy/Pharmacy.Domain/Pharmacy.Domain.csproj" />
+    <Project Path="src/Services/Pharmacy/Pharmacy.Infrastructure/Pharmacy.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/Tests/" />
   <Folder Name="/Tests/Identity/">
     <Project Path="tests/Identity/Identity.ArchitectureTests/Identity.ArchitectureTests.csproj" />
     <Project Path="tests/Identity/Identity.IntegrationTests/Identity.IntegrationTests.csproj" />
     <Project Path="tests/Identity/Identity.UnitTests/Identity.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/Tests/Pharmacy/">
+    <Project Path="tests/Pharmacy/Pharmacy.ArchitectureTests/Pharmacy.ArchitectureTests.csproj" />
+    <Project Path="tests/Pharmacy/Pharmacy.IntegrationTests/Pharmacy.IntegrationTests.csproj" />
+    <Project Path="tests/Pharmacy/Pharmacy.UnitTests/Pharmacy.UnitTests.csproj" />
   </Folder>
 </Solution>

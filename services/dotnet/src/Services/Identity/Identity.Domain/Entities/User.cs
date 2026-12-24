@@ -1,5 +1,6 @@
 using Dawiny.BuildingBlocks.Auditing;
 using Dawiny.BuildingBlocks.Common;
+using Identity.Domain.Enums;
 
 namespace Identity.Domain.Entities;
 
@@ -14,6 +15,7 @@ public class User : BaseEntity, ISoftDeletable
 
     public string? GoogleId { get; private set; }
     public string? AvatarUrl { get; private set; }
+    public UserRole Role { get; private set; } = UserRole.Patient;
     public bool IsActive { get; private set; } = true;
     public bool IsDeleted { get; private set; }
     public DateTime? DeletedAt { get; private set; }
@@ -24,7 +26,12 @@ public class User : BaseEntity, ISoftDeletable
 
     private User() { }
 
-    public static User Create(string fullName, string email, string? phoneNumber, string? passwordHash)
+    public static User Create(
+        string fullName,
+        string email,
+        string? phoneNumber,
+        string? passwordHash,
+        UserRole role = UserRole.Patient)
     {
         return new User
         {
@@ -32,6 +39,7 @@ public class User : BaseEntity, ISoftDeletable
             Email = email.Trim().ToLowerInvariant(),
             PhoneNumber = string.IsNullOrWhiteSpace(phoneNumber) ? null : phoneNumber.Trim(),
             PasswordHash = passwordHash,
+            Role = role,
             IsActive = true
         };
     }
@@ -44,6 +52,7 @@ public class User : BaseEntity, ISoftDeletable
             Email = email.Trim().ToLowerInvariant(),
             GoogleId = googleId,
             AvatarUrl = avatarUrl,
+            Role = UserRole.Patient,
             IsActive = true
         };
     }

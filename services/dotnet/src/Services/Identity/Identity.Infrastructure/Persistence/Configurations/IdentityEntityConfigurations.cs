@@ -1,5 +1,6 @@
 using Dawiny.BuildingBlocks.Auditing;
 using Identity.Domain.Entities;
+using Identity.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -17,6 +18,12 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(x => x.PhoneNumber).HasMaxLength(20);
         builder.Property(x => x.GoogleId).HasMaxLength(128);
         builder.Property(x => x.AvatarUrl).HasMaxLength(500);
+        builder.Property(x => x.Role)
+            .HasConversion<string>()
+            .HasMaxLength(30)
+            .HasDefaultValue(UserRole.Patient)
+            .HasSentinel((UserRole)0)
+            .IsRequired();
 
         builder.HasQueryFilter(x => !x.IsDeleted);
 
