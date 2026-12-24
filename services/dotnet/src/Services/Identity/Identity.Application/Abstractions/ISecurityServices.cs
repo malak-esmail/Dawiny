@@ -28,9 +28,3 @@ public interface IGoogleAuthService
 {
     Task<GoogleUserInfo?> ValidateIdTokenAsync(string idToken, CancellationToken ct = default);
 }
-
-public interface IFileStorageService
-{
-    Task<string> SaveAvatarAsync(Guid userId, Stream content, string fileName, CancellationToken ct = default);
-    Task DeleteAvatarAsync(string? avatarUrl, CancellationToken ct = default);
-}
