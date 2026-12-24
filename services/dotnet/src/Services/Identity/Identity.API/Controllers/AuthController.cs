@@ -88,6 +88,20 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
         return result.ToActionResult();
     }
 
+    [Authorize]
+    [HttpPut("change-password")]
+    public async Task<IActionResult> ChangePassword(
+        [FromBody] ChangePasswordRequest request,
+        [FromServices] IValidator<ChangePasswordRequest> validator,
+        CancellationToken ct)
+    {
+        if (await validator.ValidateRequestAsync(request, ct) is { } invalid)
+            return invalid;
+
+        var result = await authService.ChangePasswordAsync(User.GetUserId(), request, ct);
+        return result.ToActionResult();
+    }
+
     [HttpPost("google")]
     public async Task<IActionResult> GoogleLogin([FromBody] GoogleLoginRequest request, CancellationToken ct)
     {

@@ -1,12 +1,13 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using Dawiny.BuildingBlocks.Pagination;
 using FluentAssertions;
 using Identity.Application.Features.Addresses.DTOs;
 using Identity.Application.Features.Auth.DTOs;
-using Identity.Application.Features.Profile.DTOs;
+using Identity.Infrastructure.Persistence;
 using Identity.IntegrationTests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Identity.IntegrationTests.Tests;
@@ -64,14 +65,19 @@ public sealed class IdentityEndpointsTests : IClassFixture<IdentityApiFactory>
     }
 
     [Fact]
-    public async Task Profile_WithoutToken_ShouldReturnUnauthorized()
+    public async Task ProtectedEndpoints_WithoutToken_ShouldReturnUnauthorized()
     {
-        var response = await _client.GetAsync("/api/v1/profile");
-        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        var addrResponse = await _client.GetAsync("/api/v1/addresses");
+        addrResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        var changePwResponse = await _client.PutAsJsonAsync(
+            "/api/v1/auth/change-password",
+            new ChangePasswordRequest("Old@1234", "New@1234", "New@1234"));
+        changePwResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
-    public async Task Register_LoginByEmailAndPhone_And_GetProfile_ShouldSucceed()
+    public async Task Register_LoginByEmailAndPhone_ShouldSucceed()
     {
         var phone = $"+2010{Random.Shared.Next(10000000, 99999999)}";
         var auth = await RegisterUserAsync(phone: phone);
@@ -84,11 +90,9 @@ public sealed class IdentityEndpointsTests : IClassFixture<IdentityApiFactory>
             new LoginRequest(phone, "Password@123"));
         phoneLogin.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var profileRes = await SendAuthedAsync(HttpMethod.Get, "/api/v1/profile", auth.AccessToken);
-        profileRes.StatusCode.Should().Be(HttpStatusCode.OK);
-        var profile = await profileRes.Content.ReadFromJsonAsync<ProfileDto>();
-        profile!.Email.Should().Be(auth.User.Email);
-        profile.PhoneNumber.Should().Be(phone);
+        var phoneAuth = (await phoneLogin.Content.ReadFromJsonAsync<AuthResponse>())!;
+        phoneAuth.User.Email.Should().Be(auth.User.Email);
+        phoneAuth.User.PhoneNumber.Should().Be(phone);
     }
 
     [Fact]
@@ -138,24 +142,23 @@ public sealed class IdentityEndpointsTests : IClassFixture<IdentityApiFactory>
     }
 
     [Fact]
-    public async Task UpdateProfile_ChangePassword_And_UploadAvatar_ShouldSucceed()
+    public async Task ChangePassword_ViaAuthRoute_ShouldSucceed_AndProfileRoutesShouldNotExist()
     {
         var auth = await RegisterUserAsync();
-        var newPhone = $"+2012{Random.Shared.Next(10000000, 99999999)}";
 
-        var updateRes = await SendAuthedAsync(
+        var getProfileRes = await SendAuthedAsync(HttpMethod.Get, "/api/v1/profile", auth.AccessToken);
+        getProfileRes.StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        var oldRouteRes = await SendAuthedAsync(
             HttpMethod.Put,
-            "/api/v1/profile",
+            "/api/v1/profile/change-password",
             auth.AccessToken,
-            new UpdateProfileRequest("Sara Updated", newPhone));
-        updateRes.StatusCode.Should().Be(HttpStatusCode.OK);
-        var updated = (await updateRes.Content.ReadFromJsonAsync<ProfileDto>())!;
-        updated.FullName.Should().Be("Sara Updated");
-        updated.PhoneNumber.Should().Be(newPhone);
+            new ChangePasswordRequest("Password@123", "UpdatedPass@123", "UpdatedPass@123"));
+        oldRouteRes.StatusCode.Should().Be(HttpStatusCode.NotFound);
 
         var changePwRes = await SendAuthedAsync(
             HttpMethod.Put,
-            "/api/v1/profile/change-password",
+            "/api/v1/auth/change-password",
             auth.AccessToken,
             new ChangePasswordRequest("Password@123", "UpdatedPass@123", "UpdatedPass@123"));
         changePwRes.StatusCode.Should().Be(HttpStatusCode.NoContent);
@@ -163,37 +166,6 @@ public sealed class IdentityEndpointsTests : IClassFixture<IdentityApiFactory>
         var loginUpdated = await _client.PostAsJsonAsync("/api/v1/auth/login",
             new LoginRequest(auth.User.Email, "UpdatedPass@123"));
         loginUpdated.StatusCode.Should().Be(HttpStatusCode.OK);
-
-        // Empty file returns 400
-        using (var emptyForm = new MultipartFormDataContent())
-        {
-            var emptyContent = new ByteArrayContent([]);
-            emptyForm.Add(emptyContent, "file", "empty.png");
-            using var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/profile/avatar");
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
-            req.Content = emptyForm;
-            var emptyRes = await _client.SendAsync(req);
-            emptyRes.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        }
-
-        // Valid avatar file returns URL
-        using var form = new MultipartFormDataContent();
-        var fileContent = new ByteArrayContent([137, 80, 78, 71, 13, 10, 26, 10]);
-        form.Add(fileContent, "file", "avatar.png");
-        using var avatarReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/profile/avatar");
-        avatarReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
-        avatarReq.Content = form;
-        var avatarRes = await _client.SendAsync(avatarReq);
-        avatarRes.StatusCode.Should().Be(HttpStatusCode.OK);
-        var avatar = (await avatarRes.Content.ReadFromJsonAsync<AvatarResponse>())!;
-        avatar.AvatarUrl.Should().StartWith($"/avatars/{auth.User.Id}/");
-
-        // Delete avatar clears AvatarUrl
-        var deleteAvatarRes = await SendAuthedAsync(HttpMethod.Delete, "/api/v1/profile/avatar", auth.AccessToken);
-        deleteAvatarRes.StatusCode.Should().Be(HttpStatusCode.NoContent);
-
-        var profileAfterDelete = await SendAuthedAsync(HttpMethod.Get, "/api/v1/profile", auth.AccessToken);
-        (await profileAfterDelete.Content.ReadFromJsonAsync<ProfileDto>())!.AvatarUrl.Should().BeNull();
     }
 
     [Fact]
@@ -201,20 +173,30 @@ public sealed class IdentityEndpointsTests : IClassFixture<IdentityApiFactory>
     {
         var auth = await RegisterUserAsync();
 
-        var updateRes = await SendAuthedAsync(
-            HttpMethod.Put,
-            "/api/v1/profile",
+        var createAddr = await SendAuthedAsync(
+            HttpMethod.Post,
+            "/api/v1/addresses",
             auth.AccessToken,
-            new UpdateProfileRequest("Sara Audited", null));
-        updateRes.StatusCode.Should().Be(HttpStatusCode.OK);
+            new CreateAddressRequest("Alexandria", 31.2, 29.9, "B1", "1", "2", "Teseen", null, true));
+        createAddr.StatusCode.Should().Be(HttpStatusCode.Created);
 
-        var logsRes = await SendAuthedAsync(HttpMethod.Get, "/api/v1/profile/audit-logs?pageNumber=1&pageSize=20", auth.AccessToken);
-        logsRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var changePw = await SendAuthedAsync(
+            HttpMethod.Put,
+            "/api/v1/auth/change-password",
+            auth.AccessToken,
+            new ChangePasswordRequest("Password@123", "UpdatedPass@123", "UpdatedPass@123"));
+        changePw.StatusCode.Should().Be(HttpStatusCode.NoContent);
 
-        var page = (await logsRes.Content.ReadFromJsonAsync<PagedList<AuditLogDto>>())!;
-        page.Items.Should().Contain(l => l.EntityName == "User" && l.Action == "Created");
-        page.Items.Should().Contain(l => l.EntityName == "User" && l.Action == "Updated" && l.NewValues!.Contains("Sara Audited"));
-        page.Items.Should().OnlyContain(l =>
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var logs = await db.AuditLogs
+            .Where(l => l.UserId == auth.User.Id || l.EntityId == auth.User.Id.ToString())
+            .ToListAsync();
+
+        logs.Should().Contain(l => l.EntityName == "User" && l.Action == "Created");
+        logs.Should().Contain(l => l.EntityName == "User" && l.Action == "Updated");
+        logs.Should().Contain(l => l.EntityName == "UserAddress" && l.Action == "Created");
+        logs.Should().OnlyContain(l =>
             (l.NewValues == null || !l.NewValues.Contains("PasswordHash")) &&
             (l.OldValues == null || !l.OldValues.Contains("PasswordHash")));
     }
@@ -272,8 +254,13 @@ public sealed class IdentityEndpointsTests : IClassFixture<IdentityApiFactory>
             new CreateAddressRequest("123 Alexandria", 31.2, 29.9, "B1", "1", "2", "Teseen", null, true));
         addrRes.StatusCode.Should().Be(HttpStatusCode.Created);
 
-        var delRes = await SendAuthedAsync(HttpMethod.Delete, "/api/v1/profile", auth1.AccessToken);
-        delRes.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            var user = await db.Users.FirstAsync(u => u.Id == auth1.User.Id);
+            db.Users.Remove(user);
+            await db.SaveChangesAsync();
+        }
 
         var loginOld = await _client.PostAsJsonAsync("/api/v1/auth/login",
             new LoginRequest(auth1.User.Email, "Password@123"));

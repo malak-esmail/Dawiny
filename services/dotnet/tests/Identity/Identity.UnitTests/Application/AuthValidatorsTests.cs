@@ -10,6 +10,7 @@ public sealed class AuthValidatorsTests
     private readonly RegisterRequestValidator _registerValidator = new();
     private readonly LoginRequestValidator _loginValidator = new();
     private readonly ResetPasswordRequestValidator _resetValidator = new();
+    private readonly ChangePasswordRequestValidator _changePasswordValidator = new();
 
     [Fact]
     public void Register_WithValidData_ShouldPass()
@@ -55,6 +56,14 @@ public sealed class AuthValidatorsTests
     public void ResetPassword_WhenShortPassword_ShouldFail()
     {
         var result = _resetValidator.Validate(new ResetPasswordRequest("token", "123", "123"));
+
+        result.IsValid.Should().BeFalse();
+    }
+
+    [Fact]
+    public void ChangePassword_WhenShortPassword_ShouldFail()
+    {
+        var result = _changePasswordValidator.Validate(new ChangePasswordRequest("OldPass@123", "123", "123"));
 
         result.IsValid.Should().BeFalse();
     }

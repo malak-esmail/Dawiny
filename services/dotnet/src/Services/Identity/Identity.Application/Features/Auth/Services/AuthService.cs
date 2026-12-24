@@ -16,6 +16,7 @@ public interface IAuthService
     Task<Result> ResendOtpAsync(ResendOtpRequest request, CancellationToken ct = default);
     Task<Result<VerifyOtpResponse>> VerifyOtpAsync(VerifyOtpRequest request, CancellationToken ct = default);
     Task<Result> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct = default);
+    Task<Result> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken ct = default);
     Task<Result<AuthResponse>> GoogleLoginAsync(GoogleLoginRequest request, CancellationToken ct = default);
 }
 
@@ -141,6 +142,25 @@ public sealed class AuthService(
 
         user.SetPasswordHash(passwordHasher.Hash(request.NewPassword));
         otp.MarkUsed();
+        await refreshTokenRepository.RevokeAllForUserAsync(user.Id, ct);
+        await unitOfWork.SaveChangesAsync(ct);
+
+        return Result.Success();
+    }
+
+    public async Task<Result> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken ct = default)
+    {
+        if (request.NewPassword != request.ConfirmPassword)
+            return Result.Failure(Error.Validation("Auth.PasswordMismatch", "Passwords do not match."));
+
+        var user = await userRepository.GetByIdAsync(userId, ct);
+        if (user is null || !user.IsActive)
+            return Result.Failure(Error.NotFound("Auth.UserNotFound", "User not found."));
+
+        if (!string.IsNullOrEmpty(user.PasswordHash) && !passwordHasher.Verify(request.CurrentPassword, user.PasswordHash))
+            return Result.Failure(Error.Validation("Auth.WrongPassword", "Current password is incorrect."));
+
+        user.SetPasswordHash(passwordHasher.Hash(request.NewPassword));
         await refreshTokenRepository.RevokeAllForUserAsync(user.Id, ct);
         await unitOfWork.SaveChangesAsync(ct);
 
