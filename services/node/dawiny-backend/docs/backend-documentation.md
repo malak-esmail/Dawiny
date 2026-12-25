@@ -8,6 +8,12 @@ Complete technical reference for the **Dawiny Node.js / Express.js / PostgreSQL*
 
 ## 1. Service Overview & Documentation Links
 
+## Live Deployment (Node.js AI & Notifications v2)
+- **Base URL:** `https://blissful-nature-production-8cb87cf0.up.railway.app`
+- **Swagger UI:** `https://blissful-nature-production-8cb87cf0.up.railway.app/api-docs`
+- **Health Check:** `https://blissful-nature-production-8cb87cf0.up.railway.app/api/health`
+
+
 * **Owner:** Malak Ramadan (Node.js Backend & Angular Caregiver Dashboard)
 * **Runtime & Stack:** Node.js 18+, Express.js, PostgreSQL 14+ (Neon-ready with `DB_SSL=true`), Zod validation, Swagger UI
 * **Local Base URL:** `http://localhost:4000`

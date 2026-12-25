@@ -8,6 +8,9 @@ info:
     Dev authentication uses `x-user-id` (UUID) and optional `x-user-role`.
     Service-to-service ingestion uses `x-internal-api-key`.
 servers:
+  - url: https://blissful-nature-production-8cb87cf0.up.railway.app
+    description: Live Railway deployment
+
   - url: http://localhost:4000
     description: Local development server
 tags:
