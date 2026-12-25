@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StorePatientConditionRequest;
+use App\Http\Requests\UpdatePatientConditionRequest;
 use App\Models\PatientProfile;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,7 +35,7 @@ class PatientConditionController extends Controller
         ]);
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(StorePatientConditionRequest $request): JsonResponse
     {
         $profile = $this->getPatientProfile($request);
 
@@ -44,13 +46,9 @@ class PatientConditionController extends Controller
             ], 404);
         }
 
-        $validated = $request->validate([
-            'condition_code' => ['sometimes', 'nullable', 'string'],
-            'condition_name' => ['required', 'string', 'max:255'],
-            'details' => ['sometimes', 'nullable', 'string'],
-        ]);
-
-        $condition = $profile->conditions()->create($validated);
+        $condition = $profile->conditions()->create(
+            $request->validated()
+        );
 
         return response()->json([
             'success' => true,
@@ -59,8 +57,10 @@ class PatientConditionController extends Controller
         ], 201);
     }
 
-    public function update(Request $request, string $id): JsonResponse
-    {
+    public function update(
+        UpdatePatientConditionRequest $request,
+        string $id
+    ): JsonResponse {
         $profile = $this->getPatientProfile($request);
 
         if (!$profile) {
@@ -70,7 +70,9 @@ class PatientConditionController extends Controller
             ], 404);
         }
 
-        $condition = $profile->conditions()->where('id', $id)->first();
+        $condition = $profile->conditions()
+            ->where('id', $id)
+            ->first();
 
         if (!$condition) {
             return response()->json([
@@ -79,13 +81,7 @@ class PatientConditionController extends Controller
             ], 404);
         }
 
-        $validated = $request->validate([
-            'condition_code' => ['sometimes', 'nullable', 'string'],
-            'condition_name' => ['sometimes', 'required', 'string', 'max:255'],
-            'details' => ['sometimes', 'nullable', 'string'],
-        ]);
-
-        $condition->update($validated);
+        $condition->update($request->validated());
 
         return response()->json([
             'success' => true,
@@ -105,7 +101,9 @@ class PatientConditionController extends Controller
             ], 404);
         }
 
-        $condition = $profile->conditions()->where('id', $id)->first();
+        $condition = $profile->conditions()
+            ->where('id', $id)
+            ->first();
 
         if (!$condition) {
             return response()->json([
