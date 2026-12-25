@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/addresses/{{addressId}}"
+method: PUT
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "formattedAddress": "123 Alexandria El Shatby",
+      "latitude": 31.2089,
+      "longitude": 29.9092,
+      "buildingName": "Al Nour Building",
+      "floor": "4",
+      "apartmentNo": "14",
+      "street": "Teseen St",
+      "notes": "Updated notes"
+    }
+order: 5000

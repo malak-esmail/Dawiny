@@ -1,0 +1,8 @@
+$kind: collection
+description: Identity microservice endpoints for Dawiny (Auth, Addresses).
+auth:
+  - id: bc61ef9b-6698-41e0-8be0-743c95be5d45
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{accessToken}}"
