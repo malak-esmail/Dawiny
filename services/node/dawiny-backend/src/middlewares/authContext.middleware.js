@@ -1,45 +1,112 @@
-const AppError = require('../utils/apiError');
+const jwt = require('jsonwebtoken');
+const env = require('../config/env');
+const ApiError = require('../utils/apiError');
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/**
- * Extracts caller identity into `req.auth`.
- *
- * Weeks 1-3 local/dev mode (`AUTH_MODE=header_dev`):
- * Reads `x-user-id` (UUID) and optional `x-user-role` header.
- * When central JWT Auth (F28) is ready from the Identity Service (.NET / Laravel),
- * replace the body of this middleware with JWT verification populating the same `req.auth` shape.
- */
-const requireAuthContext = (req, res, next) => {
-  const userId = req.header('x-user-id');
-  const role = req.header('x-user-role') || null;
+const NAME_ID_CLAIM =
+  'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier';
+const ROLE_CLAIM =
+  'http://schemas.microsoft.com/ws/2008/06/identity/claims/role';
+const NAME_CLAIM =
+  'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name';
 
-  if (!userId) {
+function isValidUuid(value) {
+  return typeof value === 'string' && UUID_REGEX.test(value.trim());
+}
+
+function resolveFromHeaders(req, next) {
+  const userId = req.header('x-user-id');
+  if (!userId || !isValidUuid(userId)) {
     return next(
-      new AppError(
-        401,
-        'MISSING_AUTH_CONTEXT',
-        'Authentication required. Provide the x-user-id header (UUID) in dev mode.'
+      ApiError.unauthorized(
+        'Missing or invalid x-user-id header (must be a valid UUID).',
+        'INVALID_AUTH_CONTEXT'
       )
     );
   }
 
-  if (!UUID_REGEX.test(userId)) {
+  const role = (req.header('x-user-role') || 'patient').toLowerCase().trim();
+  req.user = {
+    id: userId.trim(),
+    role,
+  };
+  return next();
+}
+
+function resolveFromJwt(authHeader, req, next) {
+  if (!env.jwtSecret) {
     return next(
-      new AppError(400, 'INVALID_USER_ID', 'Header x-user-id must be a valid UUID.')
+      ApiError.unauthorized(
+        'JWT verification is not configured (missing JWT_SECRET).',
+        'JWT_NOT_CONFIGURED'
+      )
     );
   }
 
-  req.auth = {
-    userId,
-    role,
-  };
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return next(
+      ApiError.unauthorized(
+        'Missing or malformed Authorization Bearer token.',
+        'MISSING_BEARER_TOKEN'
+      )
+    );
+  }
 
+  const token = authHeader.slice(7).trim();
+  let payload;
+  try {
+    payload = jwt.verify(token, env.jwtSecret, {
+      algorithms: ['HS256'],
+      issuer: env.jwtIssuer,
+      audience: env.jwtAudience,
+    });
+  } catch (err) {
+    const code =
+      err.name === 'TokenExpiredError' ? 'TOKEN_EXPIRED' : 'INVALID_TOKEN';
+    return next(ApiError.unauthorized('Invalid or expired JWT token.', code));
+  }
+
+  const userId = payload.sub || payload[NAME_ID_CLAIM];
+  if (!userId || !isValidUuid(userId)) {
+    return next(
+      ApiError.unauthorized(
+        'JWT token is missing a valid UUID user identifier.',
+        'INVALID_TOKEN_CLAIMS'
+      )
+    );
+  }
+
+  const rawRole = payload.role || payload[ROLE_CLAIM] || 'patient';
+  req.user = {
+    id: userId.trim(),
+    role: String(rawRole).toLowerCase().trim(),
+    email: payload.email || null,
+    name: payload[NAME_CLAIM] || null,
+  };
   return next();
-};
+}
+
+function requireAuthContext(req, res, next) {
+  const mode = env.authMode;
+  const authHeader = req.header('authorization');
+
+  if (mode === 'jwt') {
+    return resolveFromJwt(authHeader, req, next);
+  }
+
+  if (mode === 'jwt_with_dev_fallback') {
+    if (authHeader) {
+      return resolveFromJwt(authHeader, req, next);
+    }
+    return resolveFromHeaders(req, next);
+  }
+
+  return resolveFromHeaders(req, next);
+}
 
 module.exports = {
   requireAuthContext,
-  UUID_REGEX,
+  isValidUuid,
 };

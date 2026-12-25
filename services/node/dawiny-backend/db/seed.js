@@ -13,21 +13,25 @@ async function runSeeds() {
   try {
     for (const file of files) {
       const sql = fs.readFileSync(path.join(seedDir, file), 'utf8');
-      console.log(`[seed] Running ${file}...`);
+      console.log(`[seed] running: ${file}`);
       await client.query('BEGIN');
-      await client.query(sql);
-      await client.query('COMMIT');
-      console.log(`[seed] Completed ${file}`);
+      try {
+        await client.query(sql);
+        await client.query('COMMIT');
+        console.log(`[seed] done: ${file}`);
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      }
     }
-    console.log('[seed] All seed scripts complete.');
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    console.error('[seed] Failed:', err.message);
-    process.exitCode = 1;
+    console.log('[seed] all seeds applied.');
   } finally {
     client.release();
     await pool.end();
   }
 }
 
-runSeeds();
+runSeeds().catch((err) => {
+  console.error('[seed] failed:', err);
+  process.exit(1);
+});

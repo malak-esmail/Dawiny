@@ -1,7 +1,7 @@
 {
   "name": "dawiny-backend",
-  "version": "0.1.0",
-  "description": "Dawiny Node.js/Express/PostgreSQL backend foundation for Caregiver Links, Notifications, and Prescription Scan orchestration.",
+  "version": "1.0.0",
+  "description": "Dawiny Node.js AI Orchestration & Notification Service (final schema: ai_jobs, ai_job_attempts, notifications, notification_devices).",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
@@ -22,8 +22,8 @@
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
     "helmet": "^7.1.0",
+    "jsonwebtoken": "^9.0.3",
     "morgan": "^1.10.0",
-    "multer": "^1.4.5-lts.1",
     "pg": "^8.12.0",
     "swagger-ui-express": "^5.0.1",
     "yamljs": "^0.3.0",

@@ -1,83 +1,75 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  createLinkSchema,
-  updateLinkSchema,
-} = require('../../src/validators/caregiver.validator');
+  createAiJobSchema,
+  confirmAiJobSchema,
+} = require('../../src/validators/aiJob.validator');
+const { registerDeviceSchema } = require('../../src/validators/device.validator');
 const {
-  createNotificationSchema,
+  listNotificationsQuerySchema,
 } = require('../../src/validators/notification.validator');
 const {
-  scanPrescriptionSchema,
-  confirmPrescriptionSchema,
-} = require('../../src/validators/prescription.validator');
+  internalEventSchema,
+} = require('../../src/validators/internalEvent.validator');
 
-const PATIENT_ID = '11111111-1111-4111-8111-111111111111';
-const CAREGIVER_ID = '33333333-3333-4333-8333-333333333333';
-const ITEM_ID = 'dddd0001-dddd-4ddd-8ddd-dddddddd0001';
-const CATALOG_ID = 'aaaa0001-aaaa-4aaa-8aaa-aaaaaaaa0001';
+describe('Zod validators', () => {
+  it('accepts valid createAiJob payload and defaults max_attempts to 5', () => {
+    const parsed = createAiJobSchema.parse({
+      input_storage_key: 'prescriptions/rx_001.webp',
+    });
+    assert.equal(parsed.max_attempts, 5);
+  });
 
-describe('Unit: Zod request validators', () => {
-  it('caregiver createLinkSchema rejects linking a user to themselves', () => {
-    const result = createLinkSchema.body.safeParse({
-      patientUserId: PATIENT_ID,
-      caregiverUserId: PATIENT_ID,
-      relationship: 'Self',
+  it('rejects max_attempts greater than 5', () => {
+    const result = createAiJobSchema.safeParse({
+      input_storage_key: 'prescriptions/rx_001.webp',
+      max_attempts: 6,
     });
     assert.equal(result.success, false);
   });
 
-  it('caregiver createLinkSchema accepts valid patient-caregiver link', () => {
-    const result = createLinkSchema.body.safeParse({
-      patientUserId: PATIENT_ID,
-      caregiverUserId: CAREGIVER_ID,
-      relationship: 'Daughter',
-      permissionLevel: 'FullManage',
-    });
-    assert.equal(result.success, true);
-  });
-
-  it('caregiver updateLinkSchema rejects an empty body', () => {
-    const result = updateLinkSchema.body.safeParse({});
+  it('requires at least one medication on confirmAiJob', () => {
+    const result = confirmAiJobSchema.safeParse({ medications: [] });
     assert.equal(result.success, false);
   });
 
-  it('notification createNotificationSchema rejects unsupported notification type', () => {
-    const result = createNotificationSchema.body.safeParse({
-      userId: PATIENT_ID,
-      title: 'Test alert',
-      body: 'Body content',
-      type: 'InvalidType',
-    });
-    assert.equal(result.success, false);
-  });
-
-  it('prescription scanPrescriptionSchema enforces YYYY-MM-DD issuedDate format', () => {
+  it('validates supported device platforms', () => {
     assert.equal(
-      scanPrescriptionSchema.body.safeParse({ issuedDate: '20-12-2026' }).success,
-      false
-    );
-    assert.equal(
-      scanPrescriptionSchema.body.safeParse({ issuedDate: '2026-12-20' }).success,
+      registerDeviceSchema.safeParse({
+        platform: 'android',
+        device_token: 'fcm_token_123456',
+      }).success,
       true
     );
+    assert.equal(
+      registerDeviceSchema.safeParse({
+        platform: 'desktop',
+        device_token: 'fcm_token_123456',
+      }).success,
+      false
+    );
   });
 
-  it('prescription confirmPrescriptionSchema requires at least one item', () => {
-    const empty = confirmPrescriptionSchema.body.safeParse({ items: [] });
-    assert.equal(empty.success, false);
-
-    const valid = confirmPrescriptionSchema.body.safeParse({
-      items: [
-        {
-          itemId: ITEM_ID,
-          selectedCatalogId: CATALOG_ID,
-          medicineName: 'Augmentin 1g',
-          dose: '1 tablet',
-          frequencyHours: 12,
-        },
-      ],
+  it('coerces notification pagination query params', () => {
+    const parsed = listNotificationsQuerySchema.parse({
+      limit: '10',
+      offset: '20',
+      status: 'sent',
     });
-    assert.equal(valid.success, true);
+    assert.equal(parsed.limit, 10);
+    assert.equal(parsed.offset, 20);
+    assert.equal(parsed.status, 'sent');
+  });
+
+  it('validates internal event ingestion payload', () => {
+    const result = internalEventSchema.safeParse({
+      source_event_id: 'eeee0002-eeee-4eee-8eee-eeeeeeee0002',
+      event_type: 'order_status_update',
+      recipient_user_id: '11111111-1111-4111-8111-111111111111',
+      title: 'Order Update',
+      body: 'Your order is ready.',
+    });
+    assert.equal(result.success, true);
+    assert.equal(result.data.channel, 'both');
   });
 });
