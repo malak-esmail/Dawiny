@@ -294,3 +294,38 @@ public sealed class BranchInventoryRepository(PharmacyDbContext db) : IBranchInv
     public async Task AddAsync(BranchInventory item, CancellationToken ct = default)
         => await db.BranchInventories.AddAsync(item, ct);
 }
+
+public sealed class InventoryLogRepository(PharmacyDbContext db) : IInventoryLogRepository
+{
+    public async Task AddAsync(InventoryLog log, CancellationToken ct = default)
+        => await db.InventoryLogs.AddAsync(log, ct);
+
+    public async Task<PagedList<InventoryLog>> GetPagedByBranchAsync(
+        Guid branchId,
+        Guid? inventoryId,
+        InventoryChangeType? changeType,
+        int pageNumber,
+        int pageSize,
+        CancellationToken ct = default)
+    {
+        var query = db.InventoryLogs
+            .Include(x => x.Inventory)
+            .AsNoTracking()
+            .Where(x => x.Inventory.BranchId == branchId);
+
+        if (inventoryId.HasValue)
+            query = query.Where(x => x.InventoryId == inventoryId.Value);
+
+        if (changeType.HasValue)
+            query = query.Where(x => x.ChangeType == changeType.Value);
+
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderByDescending(x => x.CreatedAt)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+
+        return new PagedList<InventoryLog>(items, pageNumber, pageSize, total);
+    }
+}

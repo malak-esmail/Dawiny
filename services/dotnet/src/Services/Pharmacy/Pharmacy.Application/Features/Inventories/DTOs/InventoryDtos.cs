@@ -31,3 +31,16 @@ public sealed record BranchInventoryDto(
     bool IsAvailable,
     DateTime CreatedAt,
     DateTime UpdatedAt);
+
+public sealed record InventoryLogDto(
+    Guid Id,
+    Guid InventoryId,
+    Guid ProductId,
+    string ProductNameSnapshot,
+    int ChangeQuantity,
+    int StockAfter,
+    string ChangeType,
+    string Source,
+    Guid? ActorUserId,
+    Guid? OrderId,
+    DateTime CreatedAt);

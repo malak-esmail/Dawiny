@@ -52,12 +52,24 @@ public interface IBranchInventoryService
         int pageNumber = 1,
         int pageSize = 20,
         CancellationToken ct = default);
+
+    Task<Result<PagedList<InventoryLogDto>>> GetLogsAsync(
+        Guid callerUserId,
+        bool isOwner,
+        bool isStaff,
+        Guid branchId,
+        Guid? inventoryId = null,
+        InventoryChangeType? changeType = null,
+        int pageNumber = 1,
+        int pageSize = 20,
+        CancellationToken ct = default);
 }
 
 public sealed class BranchInventoryService(
     IPharmacyBranchRepository branchRepository,
     IStoreProductRepository productRepository,
     IBranchInventoryRepository inventoryRepository,
+    IInventoryLogRepository inventoryLogRepository,
     IUnitOfWork unitOfWork) : IBranchInventoryService
 {
     public async Task<Result<BranchInventoryDto>> AddItemAsync(
@@ -93,6 +105,16 @@ public sealed class BranchInventoryService(
             request.IsAvailable);
 
         await inventoryRepository.AddAsync(item, ct);
+
+        var log = InventoryLog.Create(
+            item.Id,
+            item.StockQuantity,
+            item.StockQuantity,
+            InventoryChangeType.InitialStock,
+            InventoryChangeSource.Dashboard,
+            callerUserId);
+        await inventoryLogRepository.AddAsync(log, ct);
+
         await unitOfWork.SaveChangesAsync(ct);
 
         return Result.Success(Map(item, product));
@@ -121,8 +143,26 @@ public sealed class BranchInventoryService(
         if (request.StockQuantity - item.ReservedQuantity == 0 && request.IsAvailable == true)
             return Result.Failure<BranchInventoryDto>(Error.Validation("Inventory.OutOfStockCannotEnable", "Item cannot be marked available when available quantity is 0."));
 
+        var oldStock = item.StockQuantity;
         var effectivePrice = request.Price ?? item.Price;
         item.UpdateInventory(effectivePrice, request.StockQuantity, request.IsAvailable);
+
+        var delta = item.StockQuantity - oldStock;
+        if (delta != 0)
+        {
+            var changeType = delta > 0
+                ? InventoryChangeType.ManualRestock
+                : InventoryChangeType.ManualAdjustment;
+
+            var log = InventoryLog.Create(
+                item.Id,
+                delta,
+                item.StockQuantity,
+                changeType,
+                InventoryChangeSource.Dashboard,
+                callerUserId);
+            await inventoryLogRepository.AddAsync(log, ct);
+        }
 
         await unitOfWork.SaveChangesAsync(ct);
         return Result.Success(Map(item, item.Product));
@@ -212,6 +252,34 @@ public sealed class BranchInventoryService(
             page.TotalCount));
     }
 
+    public async Task<Result<PagedList<InventoryLogDto>>> GetLogsAsync(
+        Guid callerUserId,
+        bool isOwner,
+        bool isStaff,
+        Guid branchId,
+        Guid? inventoryId = null,
+        InventoryChangeType? changeType = null,
+        int pageNumber = 1,
+        int pageSize = 20,
+        CancellationToken ct = default)
+    {
+        var access = await VerifyManagementAccessAsync(callerUserId, isOwner, isStaff, branchId, ct);
+        if (access.IsFailure)
+            return Result.Failure<PagedList<InventoryLogDto>>(access.Error);
+
+        pageNumber = Math.Max(1, pageNumber);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
+        var page = await inventoryLogRepository.GetPagedByBranchAsync(
+            branchId, inventoryId, changeType, pageNumber, pageSize, ct);
+
+        return Result.Success(new PagedList<InventoryLogDto>(
+            page.Items.Select(MapLog).ToList(),
+            page.PageNumber,
+            page.PageSize,
+            page.TotalCount));
+    }
+
     private async Task<Result<PharmacyBranch>> VerifyManagementAccessAsync(
         Guid callerUserId,
         bool isOwner,
@@ -252,4 +320,17 @@ public sealed class BranchInventoryService(
         item.IsAvailable,
         item.CreatedAt,
         item.UpdatedAt);
+
+    private static InventoryLogDto MapLog(InventoryLog l) => new(
+        l.Id,
+        l.InventoryId,
+        l.Inventory?.ProductId ?? Guid.Empty,
+        l.Inventory?.ProductNameSnapshot ?? string.Empty,
+        l.ChangeQuantity,
+        l.StockAfter,
+        l.ChangeType.ToString(),
+        l.Source.ToString(),
+        l.ActorUserId,
+        l.OrderId,
+        l.CreatedAt);
 }

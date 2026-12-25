@@ -75,6 +75,18 @@ public interface IBranchInventoryRepository
     Task AddAsync(BranchInventory item, CancellationToken ct = default);
 }
 
+public interface IInventoryLogRepository
+{
+    Task AddAsync(InventoryLog log, CancellationToken ct = default);
+    Task<PagedList<InventoryLog>> GetPagedByBranchAsync(
+        Guid branchId,
+        Guid? inventoryId,
+        InventoryChangeType? changeType,
+        int pageNumber,
+        int pageSize,
+        CancellationToken ct = default);
+}
+
 public interface IUnitOfWork
 {
     Task<int> SaveChangesAsync(CancellationToken ct = default);

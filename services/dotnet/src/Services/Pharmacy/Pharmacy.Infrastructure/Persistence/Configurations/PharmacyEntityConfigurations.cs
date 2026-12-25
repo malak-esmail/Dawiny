@@ -229,3 +229,35 @@ public sealed class BranchInventoryConfiguration : IEntityTypeConfiguration<Bran
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+public sealed class InventoryLogConfiguration : IEntityTypeConfiguration<InventoryLog>
+{
+    public void Configure(EntityTypeBuilder<InventoryLog> builder)
+    {
+        builder.ToTable("inventory_logs");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.ChangeQuantity).IsRequired();
+        builder.Property(x => x.StockAfter).IsRequired();
+        builder.Property(x => x.ChangeType)
+            .HasConversion<string>()
+            .HasMaxLength(40)
+            .IsRequired();
+        builder.Property(x => x.Source)
+            .HasConversion<string>()
+            .HasMaxLength(40)
+            .IsRequired();
+
+        builder.HasQueryFilter(x => !x.Inventory.IsDeleted && !x.Inventory.Branch.IsDeleted && !x.Inventory.Product.IsDeleted);
+
+        builder.HasIndex(x => x.InventoryId);
+        builder.HasIndex(x => new { x.InventoryId, x.CreatedAt });
+        builder.HasIndex(x => x.OrderId);
+        builder.HasIndex(x => x.ChangeType);
+
+        builder.HasOne(x => x.Inventory)
+            .WithMany(i => i.Logs)
+            .HasForeignKey(x => x.InventoryId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}

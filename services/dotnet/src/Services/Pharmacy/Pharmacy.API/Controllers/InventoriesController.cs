@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Pharmacy.API.Extensions;
 using Pharmacy.Application.Features.Inventories.DTOs;
 using Pharmacy.Application.Features.Inventories.Services;
+using Pharmacy.Domain.Enums;
 
 namespace Pharmacy.API.Controllers;
 
@@ -39,6 +40,22 @@ public sealed class InventoriesController(IBranchInventoryService inventoryServi
     {
         var result = await inventoryService.GetForManagementAsync(
             User.GetUserId(), User.IsOwner(), User.IsStaff(), branchId, categoryId, search, pageNumber, pageSize, ct);
+
+        return result.ToActionResult();
+    }
+
+    [Authorize(Roles = "PharmacyOwner,PharmacyStaff")]
+    [HttpGet("logs")]
+    public async Task<IActionResult> GetLogs(
+        Guid branchId,
+        [FromQuery] Guid? inventoryId = null,
+        [FromQuery] InventoryChangeType? changeType = null,
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken ct = default)
+    {
+        var result = await inventoryService.GetLogsAsync(
+            User.GetUserId(), User.IsOwner(), User.IsStaff(), branchId, inventoryId, changeType, pageNumber, pageSize, ct);
 
         return result.ToActionResult();
     }

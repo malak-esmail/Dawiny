@@ -18,6 +18,7 @@ public sealed class BranchInventoryAndListingServiceTests
     private readonly IPharmacyBranchRepository _branchRepo = Substitute.For<IPharmacyBranchRepository>();
     private readonly IStoreProductRepository _productRepo = Substitute.For<IStoreProductRepository>();
     private readonly IBranchInventoryRepository _inventoryRepo = Substitute.For<IBranchInventoryRepository>();
+    private readonly IInventoryLogRepository _logRepo = Substitute.For<IInventoryLogRepository>();
     private readonly IBranchExternalListingRepository _listingRepo = Substitute.For<IBranchExternalListingRepository>();
     private readonly IExternalListingSyncClient _syncClient = Substitute.For<IExternalListingSyncClient>();
     private readonly IUnitOfWork _uow = Substitute.For<IUnitOfWork>();
@@ -54,7 +55,7 @@ public sealed class BranchInventoryAndListingServiceTests
         _productRepo.GetByIdWithCategoryAsync(product.Id, Arg.Any<CancellationToken>()).Returns(product);
         _inventoryRepo.GetByBranchAndProductAsync(branch.Id, product.Id, Arg.Any<CancellationToken>()).Returns((BranchInventory?)null);
 
-        var sut = new BranchInventoryService(_branchRepo, _productRepo, _inventoryRepo, _uow);
+        var sut = new BranchInventoryService(_branchRepo, _productRepo, _inventoryRepo, _logRepo, _uow);
 
         var resZero = await sut.AddItemAsync(
             staffId, isOwner: false, isStaff: true, branch.Id,
@@ -64,6 +65,9 @@ public sealed class BranchInventoryAndListingServiceTests
         resZero.Value.Price.Should().Be(35.50m);
         resZero.Value.ProductNameSnapshot.Should().Be("Signal");
         resZero.Value.IsAvailable.Should().BeFalse();
+        await _logRepo.Received(1).AddAsync(
+            Arg.Is<InventoryLog>(l => l.ChangeType == InventoryChangeType.InitialStock && l.ChangeQuantity == 0 && l.StockAfter == 0),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -77,7 +81,7 @@ public sealed class BranchInventoryAndListingServiceTests
         _branchRepo.GetByIdWithPharmacyAsync(branch.Id, Arg.Any<CancellationToken>()).Returns(branch);
         _inventoryRepo.GetByIdWithDetailsAsync(item.Id, Arg.Any<CancellationToken>()).Returns(item);
 
-        var sut = new BranchInventoryService(_branchRepo, _productRepo, _inventoryRepo, _uow);
+        var sut = new BranchInventoryService(_branchRepo, _productRepo, _inventoryRepo, _logRepo, _uow);
 
         var depleted = await sut.UpdateItemAsync(
             ownerId, isOwner: true, isStaff: false, branch.Id, item.Id,
@@ -94,6 +98,19 @@ public sealed class BranchInventoryAndListingServiceTests
         restocked.IsSuccess.Should().BeTrue();
         restocked.Value.Price.Should().Be(28.00m);
         restocked.Value.IsAvailable.Should().BeTrue();
+
+        var priceOnly = await sut.UpdateItemAsync(
+            ownerId, isOwner: true, isStaff: false, branch.Id, item.Id,
+            new UpdateBranchInventoryRequest(Price: 30.00m, StockQuantity: 5));
+        priceOnly.IsSuccess.Should().BeTrue();
+
+        await _logRepo.Received(1).AddAsync(
+            Arg.Is<InventoryLog>(l => l.ChangeType == InventoryChangeType.ManualAdjustment && l.ChangeQuantity == -10 && l.StockAfter == 0),
+            Arg.Any<CancellationToken>());
+        await _logRepo.Received(1).AddAsync(
+            Arg.Is<InventoryLog>(l => l.ChangeType == InventoryChangeType.ManualRestock && l.ChangeQuantity == 5 && l.StockAfter == 5),
+            Arg.Any<CancellationToken>());
+        await _logRepo.Received(2).AddAsync(Arg.Any<InventoryLog>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -102,7 +119,7 @@ public sealed class BranchInventoryAndListingServiceTests
         var (branch, _, _) = CreateApprovedBranch();
         _branchRepo.GetByIdWithPharmacyAsync(branch.Id, Arg.Any<CancellationToken>()).Returns(branch);
 
-        var sut = new BranchInventoryService(_branchRepo, _productRepo, _inventoryRepo, _uow);
+        var sut = new BranchInventoryService(_branchRepo, _productRepo, _inventoryRepo, _logRepo, _uow);
 
         var res = await sut.AddItemAsync(
             Guid.NewGuid(), isOwner: false, isStaff: true, branch.Id,

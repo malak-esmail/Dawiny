@@ -16,6 +16,7 @@ public class BranchInventory : BaseEntity, ISoftDeletable
 
     public PharmacyBranch Branch { get; private set; } = null!;
     public StoreProduct Product { get; private set; } = null!;
+    public ICollection<InventoryLog> Logs { get; private set; } = new List<InventoryLog>();
 
     public int AvailableQuantity => Math.Max(0, StockQuantity - ReservedQuantity);
 

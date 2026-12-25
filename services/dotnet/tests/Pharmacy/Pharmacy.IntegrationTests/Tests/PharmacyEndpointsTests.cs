@@ -363,5 +363,24 @@ public sealed class PharmacyEndpointsTests : IClassFixture<PharmacyApiFactory>
         var publicInvNow = (await (await _client.GetAsync($"/api/v1/branches/{branch.Id}/inventory"))
             .Content.ReadFromJsonAsync<PagedList<BranchInventoryDto>>())!;
         publicInvNow.Items.Should().ContainSingle(i => i.Id == inv.Id && i.Price == 25.00m && i.AvailableQuantity == 15);
+
+        // Price-only change does not create an InventoryLog, whereas stock movements do
+        var priceOnlyRes = await SendAuthedAsync(
+            HttpMethod.Put,
+            $"/api/v1/branches/{branch.Id}/inventory/{inv.Id}",
+            staffToken,
+            new UpdateBranchInventoryRequest(Price: 27.50m, StockQuantity: 15));
+        priceOnlyRes.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var logsRes = await SendAuthedAsync(
+            HttpMethod.Get,
+            $"/api/v1/branches/{branch.Id}/inventory/logs",
+            staffToken);
+        logsRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var logs = (await logsRes.Content.ReadFromJsonAsync<PagedList<InventoryLogDto>>())!;
+        logs.TotalCount.Should().Be(3);
+        logs.Items.Should().Contain(l => l.ChangeType == "InitialStock" && l.ChangeQuantity == 10 && l.StockAfter == 10);
+        logs.Items.Should().Contain(l => l.ChangeType == "ManualAdjustment" && l.ChangeQuantity == -10 && l.StockAfter == 0);
+        logs.Items.Should().Contain(l => l.ChangeType == "ManualRestock" && l.ChangeQuantity == 15 && l.StockAfter == 15);
     }
 }

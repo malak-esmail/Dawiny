@@ -185,6 +185,56 @@ namespace Pharmacy.Infrastructure.Persistence.Migrations
                     b.ToTable("branch_inventories", (string)null);
                 });
 
+            modelBuilder.Entity("Pharmacy.Domain.Entities.InventoryLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ChangeQuantity")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ChangeType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("InventoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<int>("StockAfter")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangeType");
+
+                    b.HasIndex("InventoryId");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("InventoryId", "CreatedAt");
+
+                    b.ToTable("inventory_logs", (string)null);
+                });
+
             modelBuilder.Entity("Pharmacy.Domain.Entities.Pharmacy", b =>
                 {
                     b.Property<Guid>("Id")
@@ -600,6 +650,17 @@ namespace Pharmacy.Infrastructure.Persistence.Migrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("Pharmacy.Domain.Entities.InventoryLog", b =>
+                {
+                    b.HasOne("Pharmacy.Domain.Entities.BranchInventory", "Inventory")
+                        .WithMany("Logs")
+                        .HasForeignKey("InventoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Inventory");
+                });
+
             modelBuilder.Entity("Pharmacy.Domain.Entities.PharmacyBranch", b =>
                 {
                     b.HasOne("Pharmacy.Domain.Entities.Pharmacy", "Pharmacy")
@@ -620,6 +681,11 @@ namespace Pharmacy.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("Pharmacy.Domain.Entities.BranchInventory", b =>
+                {
+                    b.Navigation("Logs");
                 });
 
             modelBuilder.Entity("Pharmacy.Domain.Entities.Pharmacy", b =>

@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.AddScoped<IStoreProductRepository, StoreProductRepository>();
         services.AddScoped<IBranchExternalListingRepository, BranchExternalListingRepository>();
         services.AddScoped<IBranchInventoryRepository, BranchInventoryRepository>();
+        services.AddScoped<IInventoryLogRepository, InventoryLogRepository>();
 
         var identityBaseUrl = configuration["Services:IdentityUrl"] ?? "https://localhost:7230/";
         services.AddHttpClient<IIdentityServiceClient, IdentityServiceClient>(client =>

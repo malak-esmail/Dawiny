@@ -21,6 +21,7 @@ public sealed class PharmacyDbContext(
     public DbSet<StoreProduct> StoreProducts => Set<StoreProduct>();
     public DbSet<BranchExternalListing> BranchExternalListings => Set<BranchExternalListing>();
     public DbSet<BranchInventory> BranchInventories => Set<BranchInventory>();
+    public DbSet<InventoryLog> InventoryLogs => Set<InventoryLog>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -59,6 +60,7 @@ public sealed class PharmacyDbContext(
         foreach (var entry in ChangeTracker.Entries())
         {
             if (entry.Entity is AuditLog ||
+                entry.Entity is InventoryLog ||
                 entry.State is EntityState.Detached or EntityState.Unchanged)
             {
                 continue;
