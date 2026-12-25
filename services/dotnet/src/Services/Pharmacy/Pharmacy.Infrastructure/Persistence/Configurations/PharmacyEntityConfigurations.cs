@@ -2,6 +2,7 @@ using Dawiny.BuildingBlocks.Auditing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Pharmacy.Domain.Entities;
+using Pharmacy.Domain.Enums;
 using PharmacyEntity = Pharmacy.Domain.Entities.Pharmacy;
 
 namespace Pharmacy.Infrastructure.Persistence.Configurations;
@@ -81,5 +82,89 @@ public sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
 
         builder.HasIndex(x => new { x.EntityName, x.EntityId });
         builder.HasIndex(x => new { x.UserId, x.Timestamp });
+    }
+}
+
+public sealed class ProductCategoryConfiguration : IEntityTypeConfiguration<ProductCategory>
+{
+    private static readonly DateTime SeedTimestamp = new(2026, 12, 25, 0, 0, 0, DateTimeKind.Utc);
+
+    public void Configure(EntityTypeBuilder<ProductCategory> builder)
+    {
+        builder.ToTable("product_categories");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.NameEn).HasMaxLength(150).IsRequired();
+        builder.Property(x => x.NameAr).HasMaxLength(150).IsRequired();
+        builder.Property(x => x.Slug).HasMaxLength(150).IsRequired();
+        builder.Property(x => x.ImageUrl).HasColumnType("text");
+
+        builder.HasQueryFilter(x => !x.IsDeleted);
+
+        builder.HasIndex(x => x.Slug)
+            .IsUnique()
+            .HasFilter("\"IsDeleted\" = FALSE");
+
+        builder.HasData(
+            Seed(Guid.Parse("00000000-0000-0000-0000-000000000101"), "Medicines", "الأدوية", "medicines"),
+            Seed(Guid.Parse("00000000-0000-0000-0000-000000000102"), "Vitamins & Supplements", "فيتامينات ومكملات", "vitamins-supplements"),
+            Seed(Guid.Parse("00000000-0000-0000-0000-000000000103"), "Pain Relief", "مسكنات", "pain-relief"),
+            Seed(Guid.Parse("00000000-0000-0000-0000-000000000104"), "First Aid", "إسعافات أولية", "first-aid"),
+            Seed(Guid.Parse("00000000-0000-0000-0000-000000000105"), "Skin Care", "العناية بالبشرة", "skin-care"),
+            Seed(Guid.Parse("00000000-0000-0000-0000-000000000106"), "Oral & Dental Care", "العناية بالأسنان والفم", "oral-care"),
+            Seed(Guid.Parse("00000000-0000-0000-0000-000000000107"), "Baby & Mother Care", "العناية بالأم والطفل", "baby-mother-care"),
+            Seed(Guid.Parse("00000000-0000-0000-0000-000000000108"), "Medical Devices", "أجهزة ومستلزمات طبية", "medical-devices"),
+            Seed(Guid.Parse("00000000-0000-0000-0000-000000000109"), "Other", "أخرى", "other"));
+    }
+
+    private static object Seed(Guid id, string nameEn, string nameAr, string slug) => new
+    {
+        Id = id,
+        NameEn = nameEn,
+        NameAr = nameAr,
+        Slug = slug,
+        ImageUrl = (string?)null,
+        IsActive = true,
+        IsDeleted = false,
+        DeletedAt = (DateTime?)null,
+        CreatedAt = SeedTimestamp,
+        UpdatedAt = SeedTimestamp
+    };
+}
+
+public sealed class StoreProductConfiguration : IEntityTypeConfiguration<StoreProduct>
+{
+    public void Configure(EntityTypeBuilder<StoreProduct> builder)
+    {
+        builder.ToTable("store_products");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.NameEn).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.NameAr).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.DescriptionEn).HasMaxLength(500);
+        builder.Property(x => x.DescriptionAr).HasMaxLength(500);
+        builder.Property(x => x.BrandName).HasMaxLength(150).IsRequired();
+        builder.Property(x => x.ProductType)
+            .HasConversion<string>()
+            .HasMaxLength(40)
+            .IsRequired();
+        builder.Property(x => x.Barcode).HasMaxLength(100);
+        builder.Property(x => x.DefaultPrice).HasPrecision(18, 2).IsRequired();
+        builder.Property(x => x.Rating).HasPrecision(3, 2).IsRequired();
+        builder.Property(x => x.ImageUrl).HasColumnType("text");
+
+        builder.HasQueryFilter(x => !x.IsDeleted && !x.Category.IsDeleted);
+
+        builder.HasIndex(x => x.CategoryId);
+        builder.HasIndex(x => x.CoreCatalogItemId);
+        builder.HasIndex(x => new { x.IsFeatured, x.DisplayRank });
+        builder.HasIndex(x => x.Barcode)
+            .IsUnique()
+            .HasFilter("\"Barcode\" IS NOT NULL AND \"IsDeleted\" = FALSE");
+
+        builder.HasOne(x => x.Category)
+            .WithMany(c => c.Products)
+            .HasForeignKey(x => x.CategoryId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

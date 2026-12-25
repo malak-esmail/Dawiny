@@ -26,6 +26,8 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<PharmacyDbContext>());
         services.AddScoped<IPharmacyRepository, PharmacyRepository>();
         services.AddScoped<IPharmacyBranchRepository, PharmacyBranchRepository>();
+        services.AddScoped<IProductCategoryRepository, ProductCategoryRepository>();
+        services.AddScoped<IStoreProductRepository, StoreProductRepository>();
 
         var identityBaseUrl = configuration["Services:IdentityUrl"] ?? "https://localhost:7230/";
         services.AddHttpClient<IIdentityServiceClient, IdentityServiceClient>(client =>

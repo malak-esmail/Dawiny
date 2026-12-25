@@ -93,3 +93,114 @@ public sealed class PharmacyBranchRepository(PharmacyDbContext db) : IPharmacyBr
     public async Task AddAsync(PharmacyBranch branch, CancellationToken ct = default)
         => await db.PharmacyBranches.AddAsync(branch, ct);
 }
+
+public sealed class ProductCategoryRepository(PharmacyDbContext db) : IProductCategoryRepository
+{
+    public Task<ProductCategory?> GetByIdAsync(Guid id, CancellationToken ct = default)
+        => db.ProductCategories.FirstOrDefaultAsync(x => x.Id == id, ct);
+
+    public async Task<IReadOnlyList<ProductCategory>> GetAllAsync(bool includeInactive = false, CancellationToken ct = default)
+    {
+        var query = db.ProductCategories.AsNoTracking();
+        if (!includeInactive)
+            query = query.Where(x => x.IsActive);
+
+        return await query.OrderBy(x => x.NameEn).ToListAsync(ct);
+    }
+
+    public Task<bool> ExistsBySlugAsync(string slug, Guid? excludeCategoryId = null, CancellationToken ct = default)
+        => db.ProductCategories.AnyAsync(
+            x => x.Slug == slug && (!excludeCategoryId.HasValue || x.Id != excludeCategoryId.Value),
+            ct);
+
+    public Task<bool> HasActiveProductsAsync(Guid categoryId, CancellationToken ct = default)
+        => db.StoreProducts.AnyAsync(x => x.CategoryId == categoryId, ct);
+
+    public async Task AddAsync(ProductCategory category, CancellationToken ct = default)
+        => await db.ProductCategories.AddAsync(category, ct);
+}
+
+public sealed class StoreProductRepository(PharmacyDbContext db) : IStoreProductRepository
+{
+    public Task<StoreProduct?> GetByIdWithCategoryAsync(Guid id, CancellationToken ct = default)
+        => db.StoreProducts
+            .Include(x => x.Category)
+            .FirstOrDefaultAsync(x => x.Id == id, ct);
+
+    public Task<bool> ExistsByBarcodeAsync(string barcode, Guid? excludeProductId = null, CancellationToken ct = default)
+        => db.StoreProducts.AnyAsync(
+            x => x.Barcode == barcode && (!excludeProductId.HasValue || x.Id != excludeProductId.Value),
+            ct);
+
+    public async Task<PagedList<StoreProduct>> GetPagedAsync(
+        Guid? categoryId,
+        string? categorySlug,
+        ProductType? productType,
+        string? search,
+        bool? suggestedOnly,
+        bool includeInactive,
+        int pageNumber,
+        int pageSize,
+        CancellationToken ct = default)
+    {
+        var query = db.StoreProducts
+            .Include(x => x.Category)
+            .AsNoTracking();
+
+        if (!includeInactive)
+            query = query.Where(x => x.IsActive && x.Category.IsActive);
+
+        if (categoryId.HasValue)
+            query = query.Where(x => x.CategoryId == categoryId.Value);
+
+        if (!string.IsNullOrWhiteSpace(categorySlug))
+        {
+            var normalizedSlug = categorySlug.Trim().ToLowerInvariant();
+            query = query.Where(x => x.Category.Slug == normalizedSlug);
+        }
+
+        if (productType.HasValue)
+            query = query.Where(x => x.ProductType == productType.Value);
+
+        if (suggestedOnly == true)
+            query = query.Where(x => x.IsFeatured);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLowerInvariant();
+            query = query.Where(x =>
+                x.NameEn.ToLower().Contains(term) ||
+                x.NameAr.ToLower().Contains(term) ||
+                x.BrandName.ToLower().Contains(term) ||
+                (x.Barcode != null && x.Barcode.ToLower().Contains(term)) ||
+                (x.DescriptionEn != null && x.DescriptionEn.ToLower().Contains(term)) ||
+                (x.DescriptionAr != null && x.DescriptionAr.ToLower().Contains(term)));
+        }
+
+        var total = await query.CountAsync(ct);
+
+        var orderedQuery = suggestedOnly == true
+            ? query.OrderBy(x => x.DisplayRank).ThenBy(x => x.NameEn)
+            : query.OrderByDescending(x => x.IsFeatured).ThenBy(x => x.DisplayRank).ThenBy(x => x.NameEn);
+
+        var items = await orderedQuery
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+
+        return new PagedList<StoreProduct>(items, pageNumber, pageSize, total);
+    }
+
+    public async Task<IReadOnlyList<StoreProduct>> GetSuggestedAsync(int limit, CancellationToken ct = default)
+        => await db.StoreProducts
+            .Include(x => x.Category)
+            .AsNoTracking()
+            .Where(x => x.IsActive && x.Category.IsActive && x.IsFeatured)
+            .OrderBy(x => x.DisplayRank)
+            .ThenBy(x => x.NameEn)
+            .Take(limit)
+            .ToListAsync(ct);
+
+    public async Task AddAsync(StoreProduct product, CancellationToken ct = default)
+        => await db.StoreProducts.AddAsync(product, ct);
+}

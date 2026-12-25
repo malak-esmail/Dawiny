@@ -25,6 +25,33 @@ public interface IPharmacyBranchRepository
     Task AddAsync(PharmacyBranch branch, CancellationToken ct = default);
 }
 
+public interface IProductCategoryRepository
+{
+    Task<ProductCategory?> GetByIdAsync(Guid id, CancellationToken ct = default);
+    Task<IReadOnlyList<ProductCategory>> GetAllAsync(bool includeInactive = false, CancellationToken ct = default);
+    Task<bool> ExistsBySlugAsync(string slug, Guid? excludeCategoryId = null, CancellationToken ct = default);
+    Task<bool> HasActiveProductsAsync(Guid categoryId, CancellationToken ct = default);
+    Task AddAsync(ProductCategory category, CancellationToken ct = default);
+}
+
+public interface IStoreProductRepository
+{
+    Task<StoreProduct?> GetByIdWithCategoryAsync(Guid id, CancellationToken ct = default);
+    Task<bool> ExistsByBarcodeAsync(string barcode, Guid? excludeProductId = null, CancellationToken ct = default);
+    Task<PagedList<StoreProduct>> GetPagedAsync(
+        Guid? categoryId,
+        string? categorySlug,
+        ProductType? productType,
+        string? search,
+        bool? suggestedOnly,
+        bool includeInactive,
+        int pageNumber,
+        int pageSize,
+        CancellationToken ct = default);
+    Task<IReadOnlyList<StoreProduct>> GetSuggestedAsync(int limit, CancellationToken ct = default);
+    Task AddAsync(StoreProduct product, CancellationToken ct = default);
+}
+
 public interface IUnitOfWork
 {
     Task<int> SaveChangesAsync(CancellationToken ct = default);

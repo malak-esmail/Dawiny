@@ -6,6 +6,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pharmacy.Application.Features.Branches.DTOs;
+using Pharmacy.Application.Features.Catalog.DTOs;
 using Pharmacy.Application.Features.Pharmacies.DTOs;
 using Pharmacy.Domain.Enums;
 using Pharmacy.Infrastructure.Persistence;
@@ -181,5 +182,81 @@ public sealed class PharmacyEndpointsTests : IClassFixture<PharmacyApiFactory>
         auditLogs.Should().Contain(l => l.Action == "Created");
         auditLogs.Should().Contain(l => l.Action == "Updated");
         auditLogs.Should().Contain(l => l.Action == "SoftDeleted");
+    }
+
+    [Fact]
+    public async Task Catalog_SeededCategories_AdminOnlyMutations_SuggestedOrdering_Search_And_AuditLogs_ShouldWork()
+    {
+        var adminId = Guid.NewGuid();
+        var ownerToken = PharmacyApiFactory.GenerateToken(Guid.NewGuid(), "PharmacyOwner", "owner@pharmacy.com");
+        var adminToken = PharmacyApiFactory.GenerateToken(adminId, "Admin", "admin@dawiny.com");
+
+        // Seeded categories are available publicly
+        var catsRes = await _client.GetAsync("/api/v1/categories");
+        catsRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var categories = (await catsRes.Content.ReadFromJsonAsync<List<CategoryDto>>())!;
+        categories.Should().Contain(c => c.Slug == "medicines");
+        categories.Should().Contain(c => c.Slug == "oral-care");
+        categories.Should().Contain(c => c.Slug == "other");
+
+        var oralCareId = categories.First(c => c.Slug == "oral-care").Id;
+
+        // PharmacyOwner cannot create products (Admin-only)
+        var nonAdminCreate = await SendAuthedAsync(
+            HttpMethod.Post,
+            "/api/v1/products",
+            ownerToken,
+            new CreateProductRequest(
+                oralCareId, null, "Blocked", "ممنوع", null, null, "Brand",
+                ProductType.PersonalCare, null, 10m, 4m, 1, null, false, 0));
+        nonAdminCreate.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // Admin creates 2 featured products with different display_rank
+        var p1Res = await SendAuthedAsync(
+            HttpMethod.Post,
+            "/api/v1/products",
+            adminToken,
+            new CreateProductRequest(
+                oralCareId, null, "Colgate Charcoal", "كولجيت", "Charcoal toothpaste", "معجون أسنان", "Colgate",
+                ProductType.PersonalCare, $"BC-{Guid.NewGuid():N}"[..16], 22.00m, 4.7m, 50, "https://cdn.example.com/colgate.png", true, 2));
+        p1Res.StatusCode.Should().Be(HttpStatusCode.Created);
+        var colgate = (await p1Res.Content.ReadFromJsonAsync<ProductDto>())!;
+
+        var p2Res = await SendAuthedAsync(
+            HttpMethod.Post,
+            "/api/v1/products",
+            adminToken,
+            new CreateProductRequest(
+                oralCareId, null, "Signal Whitening", "سيجنال", "Whitening toothpaste", "معجون تبييض", "Signal",
+                ProductType.PersonalCare, $"BC-{Guid.NewGuid():N}"[..16], 22.00m, 4.9m, 50, "https://cdn.example.com/signal.png", true, 1));
+        p2Res.StatusCode.Should().Be(HttpStatusCode.Created);
+        var signal = (await p2Res.Content.ReadFromJsonAsync<ProductDto>())!;
+
+        // Suggested for you orders by display_rank ASC (Signal rank 1 before Colgate rank 2)
+        var suggestedRes = await _client.GetAsync("/api/v1/products/suggested?limit=6");
+        suggestedRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var suggested = (await suggestedRes.Content.ReadFromJsonAsync<List<ProductDto>>())!;
+        suggested.Select(p => p.Id).Should().ContainInOrder(signal.Id, colgate.Id);
+
+        // Search & filter by categorySlug
+        var searchRes = await _client.GetAsync("/api/v1/products?categorySlug=oral-care&search=Signal");
+        searchRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var searchPage = (await searchRes.Content.ReadFromJsonAsync<PagedList<ProductDto>>())!;
+        searchPage.Items.Should().ContainSingle(p => p.Id == signal.Id);
+
+        // Soft delete product records AuditLog and hides from public endpoints
+        var delRes = await SendAuthedAsync(HttpMethod.Delete, $"/api/v1/products/{colgate.Id}", adminToken);
+        delRes.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var afterDel = await _client.GetAsync($"/api/v1/products/{colgate.Id}");
+        afterDel.StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PharmacyDbContext>();
+        var productLogs = await db.AuditLogs
+            .Where(l => l.EntityId == colgate.Id.ToString())
+            .ToListAsync();
+        productLogs.Should().Contain(l => l.EntityName == "StoreProduct" && l.Action == "Created");
+        productLogs.Should().Contain(l => l.EntityName == "StoreProduct" && l.Action == "SoftDeleted");
     }
 }
