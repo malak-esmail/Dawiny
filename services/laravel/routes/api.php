@@ -4,7 +4,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
-
+   // Health Check Route
     Route::get('/health', function () {
         return response()->json([
             'success' => true,
@@ -14,6 +14,7 @@ Route::prefix('v1')->group(function () {
         ]);
     });
 
+    // Test route to check if the identity middleware is working
     Route::middleware('identity')->get('/test-identity', function (Request $request) {
         return response()->json([
             'success' => true,
@@ -23,6 +24,7 @@ Route::prefix('v1')->group(function () {
 
     Route::middleware('identity')->group(function () {
 
+       // Patient Profile Routes
         Route::get('/patient-profile', [
             \App\Http\Controllers\Api\V1\PatientProfileController::class,
             'show',
@@ -39,7 +41,7 @@ Route::prefix('v1')->group(function () {
         ]);
 
 
-
+        // Patient Conditions Routes
         Route::get('/patient-conditions', [
             \App\Http\Controllers\Api\V1\PatientConditionController::class,
             'index',
@@ -61,7 +63,7 @@ Route::prefix('v1')->group(function () {
         ]);
 
 
-
+        // Patient Allergies Routes
         Route::get('/patient-allergies', [
             \App\Http\Controllers\Api\V1\PatientAllergyController::class,
             'index',
@@ -79,6 +81,28 @@ Route::prefix('v1')->group(function () {
 
         Route::delete('/patient-allergies/{id}', [
             \App\Http\Controllers\Api\V1\PatientAllergyController::class,
+            'destroy',
+        ]);
+
+
+       // Patient Medical History Events Routes
+        Route::get('/patient-medical-history-events', [
+            \App\Http\Controllers\Api\V1\PatientMedicalHistoryEventController::class,
+            'index',
+        ]);
+
+        Route::post('/patient-medical-history-events', [
+            \App\Http\Controllers\Api\V1\PatientMedicalHistoryEventController::class,
+            'store',
+        ]);
+
+        Route::patch('/patient-medical-history-events/{id}', [
+            \App\Http\Controllers\Api\V1\PatientMedicalHistoryEventController::class,
+            'update',
+        ]);
+
+        Route::delete('/patient-medical-history-events/{id}', [
+            \App\Http\Controllers\Api\V1\PatientMedicalHistoryEventController::class,
             'destroy',
         ]);
 
