@@ -1,30 +1,34 @@
 const express = require('express');
-const { checkConnection } = require('../config/db');
-const { sendSuccess } = require('../utils/response');
-const caregiverRoutes = require('./caregiver.routes');
+const db = require('../config/db');
+const aiJobRoutes = require('./aiJob.routes');
+const deviceRoutes = require('./device.routes');
 const notificationRoutes = require('./notification.routes');
-const prescriptionRoutes = require('./prescription.routes');
+const { sendSuccess } = require('../utils/response');
 
 const router = express.Router();
 
-router.get('/health', async (req, res, next) => {
+router.get('/health', async (req, res) => {
   try {
-    const dbTime = await checkConnection();
+    const dbNow = await db.ping();
     return sendSuccess(res, {
-      message: 'Dawiny backend is healthy.',
-      data: {
-        status: 'ok',
-        dbConnected: true,
-        serverTime: dbTime,
-      },
+      service: 'dawiny-ai-notifications-backend',
+      status: 'ok',
+      db: 'connected',
+      timestamp: dbNow,
     });
   } catch (err) {
-    return next(err);
+    return res.status(503).json({
+      success: false,
+      error: {
+        code: 'DB_UNAVAILABLE',
+        message: 'Service is running but PostgreSQL connection failed.',
+      },
+    });
   }
 });
 
-router.use('/caregivers', caregiverRoutes);
-router.use('/notifications', notificationRoutes);
-router.use('/prescriptions', prescriptionRoutes);
+router.use('/v1/ai/jobs', aiJobRoutes);
+router.use('/v1/devices', deviceRoutes);
+router.use('/v1/notifications', notificationRoutes);
 
 module.exports = router;

@@ -1,137 +1,148 @@
-const db = require('../config/db');
-const AppError = require('../utils/apiError');
-const { assertPatientAccess } = require('../middlewares/authorization.middleware');
+const defaultDb = require('../config/db');
+const ApiError = require('../utils/apiError');
 
-const listNotifications = async (actorUserId, { userId, unread, type, limit, offset }) => {
-  const targetUserId = userId || actorUserId;
+function createNotificationService({ db = defaultDb } = {}) {
+  async function listNotifications(recipientUserId, filters) {
+    const conditions = ['recipient_user_id = $1'];
+    const params = [recipientUserId];
+    let idx = 2;
 
-  // Object-level authorization: only the patient themselves or an Active caregiver
-  await assertPatientAccess(actorUserId, targetUserId);
+    if (filters.status) {
+      conditions.push(`status = $${idx++}`);
+      params.push(filters.status);
+    }
+    if (filters.patient_user_id) {
+      conditions.push(`patient_user_id = $${idx++}`);
+      params.push(filters.patient_user_id);
+    }
+    if (filters.event_type) {
+      conditions.push(`event_type = $${idx++}`);
+      params.push(filters.event_type);
+    }
 
-  const conditions = ['user_id = $1'];
-  const params = [targetUserId];
+    const whereClause = conditions.join(' AND ');
+    const limit = filters.limit || 20;
+    const offset = filters.offset || 0;
 
-  if (unread === true) {
-    conditions.push('is_read = FALSE');
-  } else if (unread === false) {
-    conditions.push('is_read = TRUE');
+    const listRes = await db.query(
+      `SELECT *
+       FROM notifications
+       WHERE ${whereClause}
+       ORDER BY created_at DESC
+       LIMIT $${idx++} OFFSET $${idx++}`,
+      [...params, limit, offset]
+    );
+
+    const countRes = await db.query(
+      `SELECT COUNT(*)::int AS total
+       FROM notifications
+       WHERE ${whereClause}`,
+      params
+    );
+
+    return {
+      items: listRes.rows,
+      meta: {
+        total: countRes.rows[0].total,
+        limit,
+        offset,
+      },
+    };
   }
 
-  if (type) {
-    params.push(type);
-    conditions.push(`type = $${params.length}`);
+  async function markNotificationRead(notificationId, userId, role) {
+    const existing = await db.query(
+      `SELECT * FROM notifications WHERE id = $1`,
+      [notificationId]
+    );
+    if (existing.rowCount === 0) {
+      throw ApiError.notFound('Notification not found.', 'NOTIFICATION_NOT_FOUND');
+    }
+
+    const notification = existing.rows[0];
+    if (role !== 'admin' && notification.recipient_user_id !== userId) {
+      throw ApiError.forbidden('You do not have permission to update this notification.');
+    }
+
+    if (notification.status === 'read') {
+      return notification;
+    }
+
+    const res = await db.query(
+      `UPDATE notifications
+       SET status = 'read',
+           read_at = COALESCE(read_at, NOW())
+       WHERE id = $1
+       RETURNING *`,
+      [notificationId]
+    );
+    return res.rows[0];
   }
 
-  const whereSql = conditions.join(' AND ');
+  /**
+   * Idempotent ingestion of internal events from Core / Pharmacy services.
+   * Deduplicates using UNIQUE (source_event_id, recipient_user_id).
+   */
+  async function ingestInternalEvent(payload) {
+    const insertRes = await db.query(
+      `INSERT INTO notifications (
+         recipient_user_id,
+         patient_user_id,
+         source_event_id,
+         event_type,
+         channel,
+         title,
+         body,
+         related_entity_type,
+         related_entity_id,
+         status,
+         scheduled_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending', $10)
+       ON CONFLICT (source_event_id, recipient_user_id) DO NOTHING
+       RETURNING *`,
+      [
+        payload.recipient_user_id,
+        payload.patient_user_id || null,
+        payload.source_event_id,
+        payload.event_type,
+        payload.channel || 'both',
+        payload.title,
+        payload.body,
+        payload.related_entity_type || null,
+        payload.related_entity_id || null,
+        payload.scheduled_at || null,
+      ]
+    );
 
-  const countResult = await db.query(
-    `SELECT COUNT(*)::int AS total FROM notifications WHERE ${whereSql}`,
-    params
-  );
+    if (insertRes.rowCount > 0) {
+      return {
+        notification: insertRes.rows[0],
+        deduplicated: false,
+      };
+    }
 
-  params.push(limit);
-  const limitIdx = params.length;
-  params.push(offset);
-  const offsetIdx = params.length;
+    const existingRes = await db.query(
+      `SELECT *
+       FROM notifications
+       WHERE source_event_id = $1 AND recipient_user_id = $2`,
+      [payload.source_event_id, payload.recipient_user_id]
+    );
 
-  const listResult = await db.query(
-    `
-    SELECT
-      id,
-      user_id AS "userId",
-      title,
-      body,
-      type,
-      reference_id AS "referenceId",
-      is_read AS "isRead",
-      read_at AS "readAt",
-      created_at AS "createdAt"
-    FROM notifications
-    WHERE ${whereSql}
-    ORDER BY created_at DESC
-    LIMIT $${limitIdx} OFFSET $${offsetIdx}
-    `,
-    params
-  );
+    return {
+      notification: existingRes.rows[0],
+      deduplicated: true,
+    };
+  }
 
   return {
-    items: listResult.rows,
-    meta: {
-      total: countResult.rows[0].total,
-      limit,
-      offset,
-      targetUserId,
-    },
+    listNotifications,
+    markNotificationRead,
+    ingestInternalEvent,
   };
-};
-
-const createNotification = async (actorUserId, payload, client = db) => {
-  const { userId, title, body, type, referenceId = null } = payload;
-
-  // When called from HTTP layer (actorUserId provided), verify access to target user
-  if (actorUserId) {
-    await assertPatientAccess(actorUserId, userId);
-  }
-
-  const result = await client.query(
-    `
-    INSERT INTO notifications (user_id, title, body, type, reference_id)
-    VALUES ($1, $2, $3, $4, $5)
-    RETURNING
-      id,
-      user_id AS "userId",
-      title,
-      body,
-      type,
-      reference_id AS "referenceId",
-      is_read AS "isRead",
-      read_at AS "readAt",
-      created_at AS "createdAt"
-    `,
-    [userId, title, body, type, referenceId]
-  );
-
-  return result.rows[0];
-};
-
-const markAsRead = async (actorUserId, notificationId) => {
-  const existingResult = await db.query(
-    `SELECT id, user_id, is_read FROM notifications WHERE id = $1 LIMIT 1`,
-    [notificationId]
-  );
-
-  if (existingResult.rowCount === 0) {
-    throw new AppError(404, 'NOTIFICATION_NOT_FOUND', 'Notification not found.');
-  }
-
-  const notification = existingResult.rows[0];
-  await assertPatientAccess(actorUserId, notification.user_id);
-
-  const result = await db.query(
-    `
-    UPDATE notifications
-    SET is_read = TRUE,
-        read_at = COALESCE(read_at, NOW())
-    WHERE id = $1
-    RETURNING
-      id,
-      user_id AS "userId",
-      title,
-      body,
-      type,
-      reference_id AS "referenceId",
-      is_read AS "isRead",
-      read_at AS "readAt",
-      created_at AS "createdAt"
-    `,
-    [notificationId]
-  );
-
-  return result.rows[0];
-};
+}
 
 module.exports = {
-  listNotifications,
-  createNotification,
-  markAsRead,
+  createNotificationService,
+  ...createNotificationService(),
 };

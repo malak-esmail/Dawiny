@@ -1,20 +1,16 @@
 {
   "info": {
-    "name": "Dawiny Backend API (Weeks 1-3)",
-    "description": "Caregiver Links, Notifications, and Prescription Scan endpoints for Dawiny.",
+    "name": "Dawiny AI & Notifications API (v2 - Final Schema)",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     { "key": "baseUrl", "value": "http://localhost:4000" },
     { "key": "patientId", "value": "11111111-1111-4111-8111-111111111111" },
-    { "key": "patient2Id", "value": "22222222-2222-4222-8222-222222222222" },
     { "key": "caregiverId", "value": "33333333-3333-4333-8333-333333333333" },
-    { "key": "caregiver2Id", "value": "44444444-4444-4444-8444-444444444444" },
-    { "key": "pendingLinkId", "value": "bbbb0002-bbbb-4bbb-8bbb-bbbbbbbb0002" },
-    { "key": "sampleRxId", "value": "cccc0001-cccc-4ccc-8ccc-cccccccc0001" },
-    { "key": "sampleRxItemId", "value": "dddd0001-dddd-4ddd-8ddd-dddddddd0001" },
+    { "key": "sampleJobId", "value": "aaaa1001-aaaa-4aaa-8aaa-aaaaaaaa1001" },
     { "key": "sampleNotificationId", "value": "99990001-9999-4999-8999-999999990001" },
-    { "key": "augmentinCatalogId", "value": "aaaa0001-aaaa-4aaa-8aaa-aaaaaaaa0001" }
+    { "key": "sampleDeviceId", "value": "cccc1001-cccc-4ccc-8ccc-cccccccc1001" },
+    { "key": "internalApiKey", "value": "replace_with_shared_internal_key" }
   ],
   "item": [
     {
@@ -25,154 +21,96 @@
       }
     },
     {
-      "name": "Caregivers",
-      "item": [
-        {
-          "name": "Create Caregiver Link",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "x-user-id", "value": "{{patientId}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"patientUserId\": \"{{patientId}}\",\n  \"caregiverUserId\": \"{{caregiver2Id}}\",\n  \"relationship\": \"Brother\",\n  \"permissionLevel\": \"ViewOnly\"\n}"
-            },
-            "url": "{{baseUrl}}/api/caregivers/links"
-          }
+      "name": "AI Jobs - Create Job",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-user-id", "value": "{{patientId}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"input_storage_key\": \"prescriptions/rx_postman_001.webp\",\n  \"sample_text\": \"Vit C now; Starville cream\"\n}"
         },
-        {
-          "name": "List Linked Patients",
-          "request": {
-            "method": "GET",
-            "header": [
-              { "key": "x-user-id", "value": "{{caregiverId}}" }
-            ],
-            "url": "{{baseUrl}}/api/caregivers/{{caregiverId}}/patients?status=Active"
-          }
-        },
-        {
-          "name": "Approve Pending Caregiver Link",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "x-user-id", "value": "{{patient2Id}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"status\": \"Active\",\n  \"permissionLevel\": \"ViewOnly\",\n  \"canViewSchedule\": true,\n  \"canOrder\": false\n}"
-            },
-            "url": "{{baseUrl}}/api/caregivers/links/{{pendingLinkId}}"
-          }
-        }
-      ]
+        "url": "{{baseUrl}}/api/v1/ai/jobs"
+      }
     },
     {
-      "name": "Notifications",
-      "item": [
-        {
-          "name": "List Patient Notifications (as Caregiver)",
-          "request": {
-            "method": "GET",
-            "header": [
-              { "key": "x-user-id", "value": "{{caregiverId}}" }
-            ],
-            "url": "{{baseUrl}}/api/notifications?userId={{patientId}}&unread=true"
-          }
-        },
-        {
-          "name": "Create Notification",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "x-user-id", "value": "{{caregiverId}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"userId\": \"{{patientId}}\",\n  \"title\": \"Missed Dose Alert\",\n  \"body\": \"Concor 5mg scheduled for 09:00 AM was not logged.\",\n  \"type\": \"MissedDose\"\n}"
-            },
-            "url": "{{baseUrl}}/api/notifications"
-          }
-        },
-        {
-          "name": "Mark Notification Read",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              { "key": "x-user-id", "value": "{{patientId}}" }
-            ],
-            "url": "{{baseUrl}}/api/notifications/{{sampleNotificationId}}/read"
-          }
-        }
-      ]
+      "name": "AI Jobs - Get Job by ID",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "x-user-id", "value": "{{patientId}}" }],
+        "url": "{{baseUrl}}/api/v1/ai/jobs/{{sampleJobId}}"
+      }
     },
     {
-      "name": "Prescriptions",
-      "item": [
-        {
-          "name": "Scan Prescription (Normal)",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "x-user-id", "value": "{{patientId}}" }
-            ],
-            "body": {
-              "mode": "formdata",
-              "formdata": [
-                { "key": "image", "type": "file", "src": "" },
-                { "key": "mockScenario", "value": "normal", "type": "text" },
-                { "key": "doctorName", "value": "Dr. Tarek Mansour", "type": "text" }
-              ]
-            },
-            "url": "{{baseUrl}}/api/prescriptions/scan"
-          }
+      "name": "AI Jobs - Confirm Job",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-user-id", "value": "{{patientId}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"medications\": [\n    {\n      \"name\": \"Paracetamol\",\n      \"strength\": \"500 mg\",\n      \"dose\": \"1 tablet\",\n      \"frequency\": \"every 8 hours\",\n      \"duration\": \"5 days\",\n      \"instructions\": \"After meals\"\n    }\n  ],\n  \"unreadable_parts\": [],\n  \"warnings\": []\n}"
         },
-        {
-          "name": "Scan Prescription (Low Confidence)",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "x-user-id", "value": "{{patientId}}" }
-            ],
-            "body": {
-              "mode": "formdata",
-              "formdata": [
-                { "key": "image", "type": "file", "src": "" },
-                { "key": "mockScenario", "value": "low_confidence", "type": "text" }
-              ]
-            },
-            "url": "{{baseUrl}}/api/prescriptions/scan"
-          }
+        "url": "{{baseUrl}}/api/v1/ai/jobs/{{sampleJobId}}/confirm"
+      }
+    },
+    {
+      "name": "Devices - Register Device",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-user-id", "value": "{{patientId}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"platform\": \"android\",\n  \"device_token\": \"fcm_postman_token_123456\"\n}"
         },
-        {
-          "name": "Get Prescription by ID",
-          "request": {
-            "method": "GET",
-            "header": [
-              { "key": "x-user-id", "value": "{{patientId}}" }
-            ],
-            "url": "{{baseUrl}}/api/prescriptions/{{sampleRxId}}"
-          }
+        "url": "{{baseUrl}}/api/v1/devices/register"
+      }
+    },
+    {
+      "name": "Devices - Deactivate Device",
+      "request": {
+        "method": "DELETE",
+        "header": [{ "key": "x-user-id", "value": "{{patientId}}" }],
+        "url": "{{baseUrl}}/api/v1/devices/{{sampleDeviceId}}"
+      }
+    },
+    {
+      "name": "Notifications - List",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "x-user-id", "value": "{{caregiverId}}" }],
+        "url": "{{baseUrl}}/api/v1/notifications?limit=20&offset=0"
+      }
+    },
+    {
+      "name": "Notifications - Mark Read",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "x-user-id", "value": "{{caregiverId}}" }],
+        "url": "{{baseUrl}}/api/v1/notifications/{{sampleNotificationId}}/read"
+      }
+    },
+    {
+      "name": "Internal Events - Ingest Event (Idempotent)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-internal-api-key", "value": "{{internalApiKey}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"source_event_id\": \"eeee0002-eeee-4eee-8eee-eeeeeeee0002\",\n  \"event_type\": \"order_status_update\",\n  \"recipient_user_id\": \"{{patientId}}\",\n  \"patient_user_id\": \"{{patientId}}\",\n  \"channel\": \"both\",\n  \"title\": \"Order Update\",\n  \"body\": \"Your pharmacy order is ready for delivery.\",\n  \"related_entity_type\": \"order\",\n  \"related_entity_id\": \"dddd0002-dddd-4ddd-8ddd-dddddddd0002\"\n}"
         },
-        {
-          "name": "Confirm Prescription Draft",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "x-user-id", "value": "{{patientId}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"doctorName\": \"Dr. Karim El-Sayed\",\n  \"items\": [\n    {\n      \"itemId\": \"{{sampleRxItemId}}\",\n      \"selectedCatalogId\": \"{{augmentinCatalogId}}\",\n      \"medicineName\": \"Augmentin 1g\",\n      \"strength\": \"1000 mg\",\n      \"dose\": \"1 tablet after meals\",\n      \"frequencyHours\": 12,\n      \"durationType\": \"Days\",\n      \"durationValue\": 7,\n      \"isSelected\": true\n    }\n  ]\n}"
-            },
-            "url": "{{baseUrl}}/api/prescriptions/{{sampleRxId}}/confirm"
-          }
-        }
-      ]
+        "url": "{{baseUrl}}/internal/events"
+      }
     }
   ]
 }

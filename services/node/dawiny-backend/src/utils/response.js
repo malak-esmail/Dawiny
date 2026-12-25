@@ -1,25 +1,25 @@
-const sendSuccess = (res, { statusCode = 200, message = 'OK', data = null, meta = null } = {}) => {
-  const payload = {
-    success: true,
-    message,
-    data,
-  };
-  if (meta !== null) {
+function sendSuccess(res, data, statusCode = 200, meta = undefined) {
+  const payload = { success: true, data };
+  if (meta !== undefined) {
     payload.meta = meta;
   }
   return res.status(statusCode).json(payload);
-};
+}
 
-const sendError = (res, { statusCode = 500, code = 'INTERNAL_ERROR', message = 'Internal server error', details = null } = {}) => {
-  const error = { code, message };
-  if (details !== null && details !== undefined) {
-    error.details = details;
-  }
-  return res.status(statusCode).json({
+function sendError(res, err) {
+  const statusCode = err.statusCode || 500;
+  const payload = {
     success: false,
-    error,
-  });
-};
+    error: {
+      code: err.code || 'INTERNAL_SERVER_ERROR',
+      message: err.message || 'An unexpected error occurred.',
+    },
+  };
+  if (err.details) {
+    payload.error.details = err.details;
+  }
+  return res.status(statusCode).json(payload);
+}
 
 module.exports = {
   sendSuccess,

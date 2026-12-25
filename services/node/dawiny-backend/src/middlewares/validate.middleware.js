@@ -1,31 +1,20 @@
-const AppError = require('../utils/apiError');
+const ApiError = require('../utils/apiError');
 
-const validate = (schemas = {}) => (req, res, next) => {
-  const details = [];
-
-  ['params', 'query', 'body'].forEach((part) => {
-    if (!schemas[part]) return;
-    const parsed = schemas[part].safeParse(req[part]);
-    if (!parsed.success) {
-      parsed.error.issues.forEach((issue) => {
-        details.push({
-          location: part,
-          field: issue.path.join('.'),
-          message: issue.message,
-        });
-      });
-    } else {
-      req[part] = parsed.data;
+function validate(schema, source = 'body') {
+  return function validateMiddleware(req, res, next) {
+    const result = schema.safeParse(req[source]);
+    if (!result.success) {
+      const details = result.error.issues.map((issue) => ({
+        path: issue.path.join('.'),
+        message: issue.message,
+      }));
+      return next(
+        ApiError.badRequest('Validation failed.', details, 'VALIDATION_ERROR')
+      );
     }
-  });
-
-  if (details.length > 0) {
-    return next(
-      new AppError(400, 'VALIDATION_ERROR', 'Request validation failed.', details)
-    );
-  }
-
-  return next();
-};
+    req[source] = result.data;
+    return next();
+  };
+}
 
 module.exports = validate;

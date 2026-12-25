@@ -2,56 +2,68 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   requireAuthContext,
-  UUID_REGEX,
+  isValidUuid,
 } = require('../../src/middlewares/authContext.middleware');
 
-const makeMockReq = (headers = {}) => ({
-  header(name) {
-    return headers[name.toLowerCase()];
-  },
-});
+function mockReq(headers = {}) {
+  const lower = Object.fromEntries(
+    Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v])
+  );
+  return {
+    header(name) {
+      return lower[name.toLowerCase()];
+    },
+  };
+}
 
-describe('Unit: authContext middleware', () => {
-  it('UUID_REGEX accepts valid UUIDs and rejects invalid values', () => {
-    assert.equal(UUID_REGEX.test('11111111-1111-4111-8111-111111111111'), true);
-    assert.equal(UUID_REGEX.test('not-a-uuid'), false);
-    assert.equal(UUID_REGEX.test(''), false);
+describe('authContext.middleware', () => {
+  it('validates UUID v4 strings accurately', () => {
+    assert.equal(isValidUuid('11111111-1111-4111-8111-111111111111'), true);
+    assert.equal(isValidUuid('not-a-uuid'), false);
+    assert.equal(isValidUuid(''), false);
+    assert.equal(isValidUuid(null), false);
   });
 
-  it('rejects requests missing x-user-id with 401 MISSING_AUTH_CONTEXT', () => {
-    const req = makeMockReq({});
+  it('rejects missing x-user-id header with 401', () => {
+    const req = mockReq();
     let capturedErr = null;
     requireAuthContext(req, {}, (err) => {
       capturedErr = err;
     });
-
     assert.ok(capturedErr);
     assert.equal(capturedErr.statusCode, 401);
-    assert.equal(capturedErr.code, 'MISSING_AUTH_CONTEXT');
+    assert.equal(capturedErr.code, 'INVALID_AUTH_CONTEXT');
   });
 
-  it('rejects malformed x-user-id with 400 INVALID_USER_ID', () => {
-    const req = makeMockReq({ 'x-user-id': 'abc-123' });
+  it('rejects invalid x-user-id header with 401', () => {
+    const req = mockReq({ 'x-user-id': 'abc-123' });
     let capturedErr = null;
     requireAuthContext(req, {}, (err) => {
       capturedErr = err;
     });
-
     assert.ok(capturedErr);
-    assert.equal(capturedErr.statusCode, 400);
-    assert.equal(capturedErr.code, 'INVALID_USER_ID');
+    assert.equal(capturedErr.statusCode, 401);
   });
 
-  it('sets req.auth and calls next() when x-user-id is valid', () => {
-    const userId = '11111111-1111-4111-8111-111111111111';
-    const req = makeMockReq({ 'x-user-id': userId, 'x-user-role': 'Patient' });
-    let calledWithErr = null;
-
+  it('attaches req.user with default role patient', () => {
+    const id = '11111111-1111-4111-8111-111111111111';
+    const req = mockReq({ 'x-user-id': id });
+    let capturedErr = null;
     requireAuthContext(req, {}, (err) => {
-      calledWithErr = err || null;
+      capturedErr = err;
     });
+    assert.equal(capturedErr, undefined);
+    assert.deepEqual(req.user, { id, role: 'patient' });
+  });
 
-    assert.equal(calledWithErr, null);
-    assert.deepEqual(req.auth, { userId, role: 'Patient' });
+  it('lowercases and trims explicit x-user-role header', () => {
+    const id = '33333333-3333-4333-8333-333333333333';
+    const req = mockReq({ 'x-user-id': id, 'x-user-role': ' Caregiver ' });
+    let capturedErr = null;
+    requireAuthContext(req, {}, (err) => {
+      capturedErr = err;
+    });
+    assert.equal(capturedErr, undefined);
+    assert.deepEqual(req.user, { id, role: 'caregiver' });
   });
 });

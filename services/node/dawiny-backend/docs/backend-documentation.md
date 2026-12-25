@@ -1,21 +1,31 @@
-# Dawiny Node.js Backend — API & Integration Documentation
+# Dawiny Node.js Backend (`v2`) — API & Integration Documentation
 
-Complete technical reference for the **Dawiny Node.js / Express.js / PostgreSQL** backend service  prepared for teammates **Flutter**, **Angular Caregiver Dashboard**, **AI/OCR**, **.NET Identity**, **Laravel Core**, and **Cybersecurity** .
+Complete technical reference for the **Dawiny Node.js / Express.js / PostgreSQL** service aligned with the **final locked schema (`AI_Notifications_DB_Design.docx`)**, prepared for teammates on **Flutter**, **Angular Caregiver Dashboard**, **AI/OCR**, **.NET Identity**, **Laravel Core**, and **Cybersecurity**.
+
+> **Important:** This document replaces the previous `v1` documentation (`CaregiverLinks`, `Prescriptions`, `medication_plans`, `medication_dose_logs`). Core clinical records now live strictly in **Laravel Core**, identity/passwords in **.NET Identity**, and pharmacy/orders in **.NET Pharmacy**.
 
 ---
 
 ## 1. Service Overview & Documentation Links
 
 * **Owner:** Malak Ramadan (Node.js Backend & Angular Caregiver Dashboard)
-* **Runtime & Stack:** Node.js 18+, Express.js, PostgreSQL 14+ (Neon-ready with `DB_SSL=true`), Zod validation, Multer uploads, Swagger UI
+* **Runtime & Stack:** Node.js 18+, Express.js, PostgreSQL 14+ (Neon-ready with `DB_SSL=true`), Zod validation, Swagger UI
 * **Local Base URL:** `http://localhost:4000`
 * **Health Check:** `http://localhost:4000/api/health`
 * **Interactive Swagger UI:** `http://localhost:4000/api-docs`
 * **OpenAPI 3.0.3 Spec:** `docs/openapi.yaml`
+* **OpenAPI JSON:** `http://localhost:4000/api-docs.json`
 * **Postman Collection (v2.1):** `docs/postman/postman_collection.json`
 * **Hosted .NET Identity Service (team auth upstream):** `https://pharma-identity.runasp.net` (Swagger: `https://pharma-identity.runasp.net/swagger/index.html`)
 
-> **Scope Split:** This service owns **Caregiver Dashboard APIs**, **Notifications & event orchestration**, and **app-facing AI integration endpoints** (starting with Prescription OCR scan → review → confirm).
+### Service Ownership Boundary
+
+This service owns **exactly 4 PostgreSQL tables** (using UUID cross-service references with no cross-DB foreign keys):
+
+1. `ai_jobs` — Prescription OCR processing jobs (`pending`, `processing`, `review_required`, `confirmed`, `failed`, `cancelled`).
+2. `ai_job_attempts` — Execution attempts (`1..5`) per job (`started`, `succeeded`, `failed`).
+3. `notifications` — Recipient notifications with idempotency via `UNIQUE (source_event_id, recipient_user_id)`.
+4. `notification_devices` — Active FCM push registration tokens per user (`android`, `ios`, `web`).
 
 ---
 
@@ -26,8 +36,21 @@ Complete technical reference for the **Dawiny Node.js / Express.js / PostgreSQL*
 ```json
 {
   "success": true,
-  "message": "Human-readable status message.",
   "data": {}
+}
+```
+
+Paginated endpoints (e.g., `GET /api/v1/notifications`) also include a `meta` object:
+
+```json
+{
+  "success": true,
+  "data": [],
+  "meta": {
+    "total": 1,
+    "limit": 20,
+    "offset": 0
+  }
 }
 ```
 
@@ -38,338 +61,267 @@ Complete technical reference for the **Dawiny Node.js / Express.js / PostgreSQL*
   "success": false,
   "error": {
     "code": "ERROR_CODE",
-    "message": "Clear description of what failed."
+    "message": "Clear description of what failed.",
+    "details": []
   }
 }
 ```
 
-Common HTTP status codes:
+### Error Codes Reference
 
-* `200 OK` — Successful read or update
-* `201 Created` — Resource created (`link`, `notification`, `prescription`)
-* `400 Bad Request` — Validation error (Zod) or invalid file type (`INVALID_FILE_TYPE`)
-* `401 Unauthorized` — Missing or invalid caller identity (`MISSING_AUTH_CONTEXT`)
-* `403 Forbidden` — Caller lacks object-level access (`FORBIDDEN`)
-* `404 Not Found` — Record does not exist (e.g., `NOTIFICATION_NOT_FOUND`)
-* `409 Conflict` — Duplicate/invalid state transition (e.g., `ALREADY_CONFIRMED`)
-* `500 Internal Server Error` — Unhandled server or database error
+* `400 Bad Request` — `VALIDATION_ERROR`, `INVALID_INPUT`, `CHECK_VIOLATION`
+* `401 Unauthorized` — `INVALID_AUTH_CONTEXT` (missing/invalid `x-user-id`), `INVALID_INTERNAL_API_KEY` (missing/invalid `x-internal-api-key`)
+* `403 Forbidden` — `FORBIDDEN` (caller does not own the resource and is not `admin`)
+* `404 Not Found` — `NOT_FOUND`, `AI_JOB_NOT_FOUND`, `DEVICE_NOT_FOUND`, `NOTIFICATION_NOT_FOUND`
+* `409 Conflict` — `DUPLICATE_RECORD`, `AI_JOB_ALREADY_CONFIRMED`, `INVALID_JOB_STATUS`
+* `500 Internal Server Error` — `INTERNAL_SERVER_ERROR`
+* `503 Service Unavailable` — `DB_UNAVAILABLE` (health check cannot reach PostgreSQL)
 
 ---
 
 ## 3. Authentication & Authorization
 
-### Current Mode: Temporary Dev Header
+### User-Facing Routes (`/api/v1/*`) — Temporary Dev Header
 
-All routes under `/api/caregivers`, `/api/notifications`, and `/api/prescriptions` require caller identity via HTTP headers:
+Until central JWT verification from `.NET Identity.API` (`https://pharma-identity.runasp.net`) is wired in (`AUTH_MODE=header_dev`), pass:
 
 ```http
 x-user-id: <uuid>
-x-user-role: Patient | Caregiver | Admin   (optional)
+x-user-role: patient | caregiver | admin   (optional, defaults to patient)
 ```
 
-### Object-Level Authorization Rules
+* Users can read/confirm only their own AI jobs, deactivate only their own devices, and list/mark read only their own notifications (`admin` bypasses ownership checks).
+* When JWT auth is finalized, only `src/middlewares/authContext.middleware.js` needs to be updated to verify `Authorization: Bearer <jwt>` and populate `req.user = { id, role }`.
 
-* **Patient** can access and modify only their own notifications and prescriptions.
-* **Caregiver** can access a patient's notifications/prescriptions **only** when their `caregiver_links` row has `status = 'Active'`.
-* A `Pending` or `Revoked` caregiver receives `403 FORBIDDEN`.
-* Missing `x-user-id` returns `401 MISSING_AUTH_CONTEXT`.
+### Service-to-Service Routes (`/internal/*`)
 
-### Planned Migration to .NET Identity JWT
+Internal endpoints (used by **Laravel Core** / **.NET Pharmacy**) require the shared secret header:
 
-Once the `.NET` Identity Service (`https://pharma-identity.runasp.net`) includes `Role` claims (including `Caregiver`), only `src/middlewares/authContext.middleware.js` needs to be replaced so it verifies the `Authorization: Bearer <jwt>` token and sets `req.auth = { userId, role }`.
+```http
+x-internal-api-key: <INTERNAL_API_KEY>
+```
 
 ---
 
 ## 4. API Endpoints Reference
 
-### Run Automated Tests
-Runs 21 unit and integration tests using Node's built-in `node:test` runner (no live database required):
-```bash
-npm test 
-```
 ### 4.1 Health
 
 #### `GET /api/health`
 
 Public endpoint (no auth header required). Verifies Express server and PostgreSQL connectivity.
 
-**Response `200`:**
-
-```json
-{
-  "success": true,
-  "message": "Dawiny backend is healthy.",
-  "data": {
-    "status": "ok",
-    "dbConnected": true,
-    "serverTime": "2026-12-20T07:30:51.544Z"
-  }
-}
-```
+* **`200 OK`:** `{ "success": true, "data": { "service": "dawiny-ai-notifications-backend", "status": "ok", "db": "connected", "timestamp": "..." } }`
+* **`503 Service Unavailable`:** `{ "success": false, "error": { "code": "DB_UNAVAILABLE", "message": "..." } }`
 
 ---
 
-### 4.2 Caregivers (`/api/caregivers`)
+### 4.2 AI Jobs (`/api/v1/ai/jobs`)
 
-All endpoints require `x-user-id`.
+Requires `x-user-id`.
 
-#### `POST /api/caregivers/links`
+#### `POST /api/v1/ai/jobs`
 
-Creates a caregiver-to-patient link request (starts as `Pending`).
+Creates a prescription OCR job, records attempt `1` in `ai_job_attempts`, calls the AI extractor adapter (`mock` or `http`), and transitions the job to `review_required` (or `failed` on timeout/error).
 
 **Body (JSON):**
 
 | Field | Type | Required | Rules |
 | :--- | :--- | :---: | :--- |
-| `patientUserId` | UUID | Yes | Cannot equal `caregiverUserId` |
-| `caregiverUserId` | UUID | Yes | Cannot equal `patientUserId` |
-| `relationship` | string | Yes | 2–50 chars (e.g., `"Daughter"`, `"Son"`) |
-| `permissionLevel` | enum | No | `ViewOnly` (default) \| `FullManage` |
-| `canViewSchedule` | boolean | No | Optional scoped flag |
-| `canOrder` | boolean | No | Optional scoped flag |
-| `pairingCode` | string | No | 4–20 chars |
+| `input_storage_key` | string | Yes | 3–500 chars (object storage key; never raw image bytes) |
+| `patient_user_id` | UUID | No | Defaults to caller `x-user-id` |
+| `prescription_id` | UUID \| null | No | Optional link to Laravel Core prescription |
+| `max_attempts` | integer | No | `1..5` (default `5`) |
+| `sample_text` | string | No | Max 4000 chars (used only in `mock` mode) |
 
-**Response:** `201 Created` with the created link object.
+**Response:** `201 Created` with the job object and `attempts[]`.
 
-#### `GET /api/caregivers/:caregiverId/patients`
+#### `GET /api/v1/ai/jobs/:id`
 
-Lists patients linked to a caregiver.
+Retrieves an AI job and its ordered `attempts[]` history.
 
-**Path Params:** `caregiverId` (UUID)\
-**Query Params:** `status` (optional): `Pending` | `Active` | `Revoked`
+* **Path Params:** `id` (UUID)
+* **Responses:** `200 OK`, `403 FORBIDDEN`, `404 AI_JOB_NOT_FOUND`.
 
-**Response:** `200 OK` with the list of linked patients and link metadata.
+#### `POST /api/v1/ai/jobs/:id/confirm`
 
-#### `PATCH /api/caregivers/links/:linkId`
+Saves reviewed medication results and marks the job `confirmed`.
 
-Approves, revokes, or updates permissions on an existing caregiver link.
+**Body (JSON):**
 
-**Path Params:** `linkId` (UUID)\
-**Body (JSON — provide at least one field):**
+| Field | Type | Required | Rules |
+| :--- | :--- | :---: | :--- |
+| `prescription_id` | UUID \| null | No | Optional Core prescription UUID |
+| `medications` | array | Yes | Min 1 item (`name` required; optional `strength`, `dose`, `frequency`, `duration`, `instructions`, `confidence`, `raw_text`) |
+| `unreadable_parts` | string\[\] | No | Defaults to `[]` |
+| `warnings` | string\[\] | No | Defaults to `[]` |
 
-| Field | Type | Rules |
-| :--- | :--- | :--- |
-| `status` | enum | `Active` \| `Revoked` |
-| `permissionLevel` | enum | `ViewOnly` \| `FullManage` |
-| `canViewSchedule` | boolean | Optional |
-| `canOrder` | boolean | Optional |
-
-**Response:** `200 OK` with the updated link object.
+**Responses:** `200 OK` on confirmation; `409 AI_JOB_ALREADY_CONFIRMED` if already confirmed; `409 INVALID_JOB_STATUS` if `cancelled` or `failed`.
 
 ---
 
-### 4.3 Notifications (`/api/notifications`)
+### 4.3 Push Devices (`/api/v1/devices`)
 
-All endpoints require `x-user-id`.
+Requires `x-user-id`.
 
-Allowed `type` values: `Order`, `Approval`, `MedReminder`, `Rx`, `MissedDose`, `System`.
+#### `POST /api/v1/devices/register`
 
-#### `GET /api/notifications`
+Registers a new FCM device token or refreshes/reassigns an existing one (`ON CONFLICT (device_token)` upsert, sets `is_active = true` and `last_seen_at = NOW()`).
 
-Lists notifications for a patient (accessible by the patient or an `Active` caregiver).
+**Body (JSON):**
+
+| Field | Type | Required | Rules |
+| :--- | :--- | :---: | :--- |
+| `platform` | enum | Yes | `android` \| `ios` \| `web` |
+| `device_token` | string | Yes | 8–1024 chars |
+
+**Response:** `201 Created` with the device row.
+
+#### `DELETE /api/v1/devices/:id`
+
+Soft-deactivates a registered push device (`is_active = false`).
+
+* **Path Params:** `id` (UUID)
+* **Responses:** `200 OK`, `403 FORBIDDEN`, `404 DEVICE_NOT_FOUND`.
+
+---
+
+### 4.4 Notifications (`/api/v1/notifications`)
+
+Requires `x-user-id`.
+
+#### `GET /api/v1/notifications`
+
+Lists notifications for the authenticated `recipient_user_id` ordered by `created_at DESC`.
 
 **Query Params:**
 
 | Param | Type | Default | Rules |
 | :--- | :--- | :---: | :--- |
-| `userId` | UUID | caller | Target patient UUID |
-| `unread` | boolean string | — | `'true'` or `'false'` |
-| `type` | enum | — | One of the 6 notification types |
-| `limit` | integer | `25` | 1–100 |
-| `offset` | integer | `0` | ≥ 0 |
+| `status` | enum | — | `pending` \| `sent` \| `failed` \| `read` \| `cancelled` |
+| `patient_user_id` | UUID | — | Optional filter by patient |
+| `event_type` | string | — | Max 60 chars (e.g., `missed_dose_alert`, `order_status_update`) |
+| `limit` | integer | `20` | `1..100` |
+| `offset` | integer | `0` | `>= 0` |
 
-**Response:** `200 OK` with matching notifications.
+**Response:** `200 OK` with `data: [...]` and `meta: { total, limit, offset }`.
 
-#### `POST /api/notifications`
+#### `PATCH /api/v1/notifications/:id/read`
 
-Creates a notification triggered by a medication, order, or prescription event.
+Marks a notification as `read` and sets `read_at` (safe to call repeatedly).
+
+* **Path Params:** `id` (UUID)
+* **Responses:** `200 OK`, `403 FORBIDDEN`, `404 NOTIFICATION_NOT_FOUND`.
+
+---
+
+### 4.5 Internal Event Ingestion (`/internal/events`)
+
+Requires `x-internal-api-key`.
+
+#### `POST /internal/events`
+
+Idempotent ingestion endpoint for **Laravel Core** and **.NET Pharmacy** services. Deduplicates using `UNIQUE (source_event_id, recipient_user_id)`.
 
 **Body (JSON):**
 
 | Field | Type | Required | Rules |
 | :--- | :--- | :---: | :--- |
-| `userId` | UUID | Yes | Target recipient user |
-| `title` | string | Yes | 2–150 chars |
-| `body` | string | Yes | 2–1000 chars |
-| `type` | enum | Yes | One of the 6 notification types |
-| `referenceId` | UUID \| null | No | Related entity ID (e.g., prescription ID) |
+| `source_event_id` | UUID | Yes | Unique ID of the originating event |
+| `event_type` | string | Yes | 2–60 chars (e.g., `dose_reminder`, `missed_dose_alert`, `order_status_update`) |
+| `recipient_user_id` | UUID | Yes | Target recipient UUID |
+| `patient_user_id` | UUID \| null | No | Optional related patient UUID |
+| `channel` | enum | No | `in_app` \| `push` \| `both` (default `both`) |
+| `title` | string | Yes | 1–160 chars (generic, non-sensitive) |
+| `body` | string | Yes | 1–2000 chars (generic, non-sensitive) |
+| `related_entity_type` | string \| null | No | Max 40 chars (e.g., `dose_log`, `order`) |
+| `related_entity_id` | UUID \| null | No | Related entity UUID |
+| `scheduled_at` | ISO-8601 datetime \| null | No | Must include timezone offset |
 
-**Response:** `201 Created`.
+**Responses:**
 
-#### `PATCH /api/notifications/:id/read`
-
-Marks a notification as read (enforces object-level authorization).
-
-**Path Params:** `id` (UUID)
-
-**Responses:** `200 OK`, `403 FORBIDDEN`, or `404 NOTIFICATION_NOT_FOUND`.
-
----
-
-### 4.4 Prescriptions (`/api/prescriptions`)
-
-All endpoints require `x-user-id`.
-
-#### `POST /api/prescriptions/scan`
-
-Uploads a prescription image/PDF (`multipart/form-data`), runs extraction (`mock` or `http`), and stores the result as a draft (`needs_review`) or `failed`.
-
-**Allowed File Types:** `image/jpeg`, `image/png`, `image/webp`, `application/pdf` (field name: `image`). Unsupported MIME types return `400 INVALID_FILE_TYPE`.
-
-**Form Fields:**
-
-| Field | Type | Required | Rules |
-| :--- | :--- | :---: | :--- |
-| `image` | File | Yes | `.jpg`, `.png`, `.webp`, or `.pdf` |
-| `patientUserId` | UUID | No | Defaults to caller `x-user-id` |
-| `doctorName` | string | No | Max 150 chars |
-| `issuedDate` | string | No | Format `YYYY-MM-DD` |
-| `mockScenario` | enum | No | Mock mode only: `normal` \| `low_confidence` \| `timeout` \| `error` |
-
-**Response:** `201 Created` containing `id`, `originalImageUrl`, `originalFilename`, `mimeType`, `fileSizeBytes`, `rawOcrText`, `status`, and extracted `items[]`.
-
-#### `GET /api/prescriptions/:id`
-
-Retrieves a single prescription and its extracted `items[]`.
-
-**Path Params:** `id` (UUID)\
-**Responses:** `200 OK`, `403 FORBIDDEN`, `404 Not Found`.
-
-#### `PATCH /api/prescriptions/:id/confirm`
-
-Transactionally confirms a `needs_review` prescription draft:
-
-1. Updates prescription status to `confirmed`.
-2. Creates corresponding `medication_plans` rows.
-3. Generates initial `medication_dose_logs`.
-4. Creates an `Rx` notification for the patient.
-
-**Path Params:** `id` (UUID)\
-**Body (JSON):**
-
-| Field | Type | Required | Rules |
-| :--- | :--- | :---: | :--- |
-| `doctorName` | string \| null | No | Max 150 chars |
-| `issuedDate` | string \| null | No | `YYYY-MM-DD` |
-| `items` | array | Yes | Min 1 item (see below) |
-
-Each object in `items[]`:
-
-| Field | Type | Required | Rules |
-| :--- | :--- | :---: | :--- |
-| `itemId` | UUID | Yes | Existing `prescription_items.id` |
-| `selectedCatalogId` | UUID | Yes | Verified medicine UUID |
-| `medicineName` | string | Yes | 1–150 chars |
-| `strength` | string \| null | No | Max 80 chars |
-| `dose` | string | Yes | 1–100 chars |
-| `frequencyHours` | integer | Yes | 1–168 |
-| `durationType` | enum | No | `Days` (default) \| `Strips` \| `Ongoing` |
-| `durationValue` | integer \| null | No | 1–365 |
-| `firstDoseAt` | ISO-8601 datetime | No | Includes timezone offset |
-| `isSelected` | boolean | No | Defaults to `true` |
-
-**Responses:** `200 OK` on first confirmation; `409 ALREADY_CONFIRMED` if already confirmed.
+* **`201 Created`:** New notification inserted (`data.deduplicated: false`).
+* **`200 OK`:** Duplicate event safely ignored (`data.deduplicated: true`, returns existing notification).
 
 ---
 
-## 5. AI Prescription OCR Adapter Contract
+## 5. AI OCR Adapter Contract
 
-Implemented in `src/services/prescriptionExtractor.service.js`.
+Implemented in `src/services/aiExtractor.service.js`.
 
-* **Mock Mode (default):** `AI_EXTRACTOR_MODE=mock` — does **not** read the uploaded image pixels; returns deterministic sample payloads so upload/review/confirm flows can be tested before the AI service is deployed.
+* **Mock Mode (default):** `AI_EXTRACTOR_MODE=mock` — returns deterministic sample output (supports `sample_text` for quick testing).
 * **HTTP Mode (live Python/OCR service):**
 
   ```env
   AI_EXTRACTOR_MODE=http
-  AI_EXTRACTOR_URL=http://ai-service:8000/api/v1/extract-prescription
-  AI_EXTRACTOR_API_KEY=<shared-secret>
+  AI_EXTRACTOR_URL=<Rewan's deployed endpoint URL>
+  AI_EXTRACTOR_API_KEY=<shared-secret-if-required>
   AI_EXTRACTOR_TIMEOUT_MS=8000
   ```
 
-Expected JSON response from the Python/OCR service:
+Expected JSON format matching Rewan's OCR output:
 
 ```json
 {
-  "rawOcrText": "Rx: Augmentin 1g - 1 tab every 12 hrs for 7 days",
-  "doctorName": "Dr. ...",
-  "issuedDate": "2026-12-20",
-  "items": [
+  "medications": [
     {
-      "medicine": "Augmentin 1g",
-      "strength": "1000 mg",
-      "dose": "1 tablet",
-      "frequency": "Every 12 hours",
-      "duration": "7 days",
-      "candidates": [
-        { "catalogId": "aaaa0001-aaaa-4aaa-8aaa-aaaaaaaa0001", "name": "Augmentin 1g", "confidenceScore": 0.94 }
-      ],
-      "uncertaintyFlags": []
+      "name": "Vit C now",
+      "dose": "",
+      "frequency": "",
+      "duration": "",
+      "confidence": "medium",
+      "raw_text": "Vit C now"
     }
-  ]
+  ],
+  "unreadable_parts": [],
+  "warnings": []
 }
 ```
 
-If the AI service times out or fails, the scan is saved with `status = "failed"` and a readable `failureReason`.
+String confidence levels are normalized to numeric scores (`high` → `0.92`, `medium` → `0.72`, `low` → `0.45`). Non-empty `unreadable_parts` automatically appends a warning for human review.
 
 ---
 
 ## 6. Seeded Test UUIDs (`db/seed/001_seed.sql`)
 
-| Entity | UUID | Details |
+| Entity | UUID | Notes |
 | :--- | :--- | :--- |
-| Patient 1 (Ahmed Hassan) | `11111111-1111-4111-8111-111111111111` | Standard patient |
-| Patient 2 (Fatma Mahmoud) | `22222222-2222-4222-8222-222222222222` | ManagedPatient |
-| Caregiver 1 (Mona Hassan) | `33333333-3333-4333-8333-333333333333` | **Active** (`FullManage`) → Ahmed |
-| Caregiver 2 (Youssef Ali) | `44444444-4444-4444-8444-444444444444` | **Pending** (`ViewOnly`) → Fatma |
-| Active Link (Mona ↔ Ahmed) | `bbbb0001-bbbb-4bbb-8bbb-bbbbbbbb0001` | `Active` |
-| Pending Link (Youssef ↔ Fatma) | `bbbb0002-bbbb-4bbb-8bbb-bbbbbbbb0002` | `Pending` |
-| Sample Prescription (`needs_review`) | `cccc0001-cccc-4ccc-8ccc-cccccccc0001` | Belongs to Ahmed |
-| Sample Prescription Item | `dddd0001-dddd-4ddd-8ddd-dddddddd0001` | Augmentin 1g candidate |
-| Sample Unread Notification | `99990001-9999-4999-8999-999999990001` | Belongs to Ahmed |
-| Catalog: Augmentin 1g | `aaaa0001-aaaa-4aaa-8aaa-aaaaaaaa0001` | Trusted medicine |
-| Catalog: Panadol Extra | `aaaa0003-aaaa-4aaa-8aaa-aaaaaaaa0003` | Trusted medicine |
-| Catalog: Concor 5mg | `aaaa0005-aaaa-4aaa-8aaa-aaaaaaaa0005` | Trusted medicine |
+| Patient 1 | `11111111-1111-4111-8111-111111111111` | Owner of sample AI job & device |
+| Caregiver 1 | `33333333-3333-4333-8333-333333333333` | Recipient of sample notification |
+| Sample AI Job | `aaaa1001-aaaa-4aaa-8aaa-aaaaaaaa1001` | Status: `review_required` |
+| Sample AI Attempt | `bbbb1001-bbbb-4bbb-8bbb-bbbbbbbb1001` | Attempt #1: `succeeded` |
+| Sample Notification | `99990001-9999-4999-8999-999999990001` | Event: `eeee0001-eeee-4eee-8eee-eeeeeeee0001` |
+| Sample Device | `cccc1001-cccc-4ccc-8ccc-cccccccc1001` | Platform: `android` |
 
 ---
 
-## 7. Verification Matrix (Swagger UI & Postman)
+## 7. Automated Tests
 
-The following checks have been verified against live Neon PostgreSQL:
+Runs unit and stubbed-DB integration tests via Node's built-in `node:test` runner (Windows `cmd.exe` and Linux CI safe):
 
-* `GET /api/health` → `200 OK` (`dbConnected: true`)
-* `GET /api/notifications` (missing `x-user-id`) → `401 MISSING_AUTH_CONTEXT`
-* `GET /api/notifications` (Pending caregiver Youssef → Fatma) → `403 FORBIDDEN`
-* `PATCH /api/notifications/:id/read` (nonexistent ID) → `404 NOTIFICATION_NOT_FOUND`
-* `POST /api/prescriptions/scan` (`.txt` file) → `400 INVALID_FILE_TYPE`
-* `POST /api/prescriptions/scan` (`.webp`, `mockScenario=low_confidence`) → `201 Created` (`needs_review`)
-* `GET /api/prescriptions/:id` → `200 OK`
-* `PATCH /api/prescriptions/:id/confirm` → `200 OK` (1st call), `409 ALREADY_CONFIRMED` (2nd call)
+```bash
+npm test
+# or separately:
+npm run test:unit
+npm run test:integration
+```
 
 ---
 
-## 8. Planned Extensions (Next Sprints)
-
-| Planned Endpoint / Module | Purpose | Dependency |
-| :--- | :--- | :--- |
-| `POST /api/notifications/devices` | Register FCM/APNs push device tokens | Flutter (Donia) |
-| `GET /api/prescriptions` | Paginated prescription history list | Flutter / Dashboard |
-| `POST /api/safety/interactions/explain` | Plain-language explanation of deterministic DDI results | AI (Rewan) + Laravel (Menna) |
-| `POST /api/internal/events/dose-alert` | Internal webhook from Laravel for missed-dose alerts | Laravel (Menna) |
-| `medicineCatalog.service.js` | Adapter for EDA / openFDA / RxNorm catalog sync | Shared DB ownership |
-| `drugInteraction.service.js` | Adapter backed by `drug_interaction_cache` (DDInter 2.0 / DrugBank) | Shared DB ownership |
-| JWT verification in `authContext.middleware.js` | Replace dev `x-user-id` header with Bearer JWT verification | .NET Identity (Malak Esmail) |
-
----
-
-## 9. Environment Variables (`.env.example`)
+## 8. Environment Variables (`.env.example`)
 
 | Variable | Description | Default / Example |
 | :--- | :--- | :--- |
-| `PORT` | HTTP server port | `4000` |
 | `NODE_ENV` | Runtime environment | `development` |
-| `DATABASE_URL` | PostgreSQL connection URI | `postgresql://...` (use `sslmode=verify-full` for Neon) |
-| `DB_SSL` | Enable TLS for hosted Postgres | `true` (Neon) / `false` (local) |
+| `PORT` | HTTP server port | `4000` |
+| `CORS_ORIGIN` | Allowed origins (`*` or comma-separated) | `*` |
+| `DATABASE_URL` | PostgreSQL URI (use `sslmode=verify-full` for Neon) | `postgresql://postgres:postgres@localhost:5432/dawiny_db` |
+| `DB_SSL` | Enable TLS (`true` for Neon/Render) | `false` |
+| `DB_POOL_MAX` | Max pool connections | `10` |
+| `INTERNAL_API_KEY` | Shared secret for `/internal/events` | `replace_with_shared_internal_key` |
 | `AI_EXTRACTOR_MODE` | `mock` or `http` | `mock` |
-| `AI_EXTRACTOR_URL` | Python/OCR service URL (when `http`) | `http://ai-service:8000/api/v1/extract-prescription` |
-| `AI_EXTRACTOR_API_KEY` | Shared secret header for AI service | — |
+| `AI_EXTRACTOR_URL` | Python/OCR endpoint URL (when `http`) | `http://localhost:8000/api/v1/extract-prescription` |
+| `AI_EXTRACTOR_API_KEY` | Optional Bearer token for AI service | `replace_with_shared_ai_key` |
 | `AI_EXTRACTOR_TIMEOUT_MS` | AI request timeout in ms | `8000` |
+| `AI_DEFAULT_MODEL` | Fallback model name recorded in `ai_job_attempts` | `gemini-3.8-flash` |
+| `AUTH_MODE` | Auth mode (`header_dev`) | `header_dev` |

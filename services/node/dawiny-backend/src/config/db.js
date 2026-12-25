@@ -8,34 +8,20 @@ const pool = new Pool({
 });
 
 pool.on('error', (err) => {
-  console.error('[db] Unexpected idle client error:', err.message);
+  console.error('[db] unexpected idle client error:', err.message);
 });
 
-const query = (text, params = []) => pool.query(text, params);
+async function query(text, params) {
+  return pool.query(text, params);
+}
 
-const withTransaction = async (callback) => {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const result = await callback(client);
-    await client.query('COMMIT');
-    return result;
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
-  } finally {
-    client.release();
-  }
-};
-
-const checkConnection = async () => {
-  const res = await pool.query('SELECT NOW() AS server_time');
-  return res.rows[0].server_time;
-};
+async function ping() {
+  const result = await pool.query('SELECT NOW() AS now');
+  return result.rows[0].now;
+}
 
 module.exports = {
   pool,
   query,
-  withTransaction,
-  checkConnection,
+  ping,
 };
