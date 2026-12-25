@@ -1,0 +1,1635 @@
+{
+  "info": {
+    "name": "Dawiny - Pharmacy API (v1)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Pharmacy microservice endpoints for Dawiny (Pharmacies, Branches, Categories, Products, Branch Inventory, Inventory Logs, External Listings)."
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/health",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Pharmacies",
+      "item": [
+        {
+          "name": "Register Pharmacy (Owner)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/pharmacies",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pharmacies"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"El Shifa Pharmacy\",\n  \"commercialRegisterNo\": \"CR-100200\",\n  \"licenseDocumentKey\": \"licenses/el-shifa.pdf\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const d = pm.response.json();",
+                  "  if (d.id) pm.environment.set('pharmacyId', d.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get My Pharmacies (Owner)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/pharmacies/my",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pharmacies",
+                "my"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Pharmacy By Id (Owner / Admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/pharmacies/{{pharmacyId}}",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pharmacies",
+                "{{pharmacyId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Pharmacy (Owner)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/pharmacies/{{pharmacyId}}",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pharmacies",
+                "{{pharmacyId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"El Shifa Pharmacy Updated\",\n  \"commercialRegisterNo\": \"CR-100200\",\n  \"licenseDocumentKey\": \"licenses/el-shifa-v2.pdf\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Set Pharmacy Active Status (Owner)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/pharmacies/{{pharmacyId}}/status",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pharmacies",
+                "{{pharmacyId}}",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isActive\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete Pharmacy (Owner)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/pharmacies/{{pharmacyId}}",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pharmacies",
+                "{{pharmacyId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Admin List Pharmacies",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/pharmacies/admin?status=Pending&pageNumber=1&pageSize=20",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pharmacies",
+                "admin"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "Pending"
+                },
+                {
+                  "key": "pageNumber",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Admin Review Pharmacy (Approve/Reject/Suspend)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/pharmacies/{{pharmacyId}}/review",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pharmacies",
+                "{{pharmacyId}}",
+                "review"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"decision\": \"Approved\",\n  \"reason\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Branches",
+      "item": [
+        {
+          "name": "Create Branch + Staff (Owner)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/pharmacies/{{pharmacyId}}/branches",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pharmacies",
+                "{{pharmacyId}}",
+                "branches"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"branchName\": \"El Shifa Alexandria\",\n  \"addressText\": \"123 Al Giesh Road Street\",\n  \"latitude\": 31.2001,\n  \"longitude\": 29.9187,\n  \"phone\": \"034406757\",\n  \"openTime\": \"09:00:00\",\n  \"closeTime\": \"23:00:00\",\n  \"staffFullName\": \"Mona Branch Staff\",\n  \"staffEmail\": \"staff@dawiny.com\",\n  \"staffPhoneNumber\": \"+201022223333\",\n  \"staffPassword\": \"Password@123\",\n  \"deliveryFee\": 20,\n  \"imageUrl\": \"https://example.com/shifa.jpg\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const d = pm.response.json();",
+                  "  if (d.id) pm.environment.set('branchId', d.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get Branches By Pharmacy (Owner / Admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/pharmacies/{{pharmacyId}}/branches",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pharmacies",
+                "{{pharmacyId}}",
+                "branches"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Branch (Owner)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/pharmacies/{{pharmacyId}}/branches/{{branchId}}",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pharmacies",
+                "{{pharmacyId}}",
+                "branches",
+                "{{branchId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"branchName\": \"El Shifa Alexandria Main\",\n  \"addressText\": \"123 Al Giesh Road Street\",\n  \"latitude\": 31.2001,\n  \"longitude\": 29.9187,\n  \"phone\": \"034406757\",\n  \"openTime\": \"00:00:00\",\n  \"closeTime\": \"00:00:00\",\n  \"deliveryFee\": 20,\n  \"imageUrl\": \"https://example.com/shifa.jpg\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Set Branch Active Status (Owner)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/pharmacies/{{pharmacyId}}/branches/{{branchId}}/status",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pharmacies",
+                "{{pharmacyId}}",
+                "branches",
+                "{{branchId}}",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isActive\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete Branch (Owner)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/pharmacies/{{pharmacyId}}/branches/{{branchId}}",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "pharmacies",
+                "{{pharmacyId}}",
+                "branches",
+                "{{branchId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get My Assigned Branch (Staff)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/branches/my",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "branches",
+                "my"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Set My Branch Active Status (Staff)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/branches/my/status",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "branches",
+                "my",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isActive\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get Nearby Branches (Public)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/branches/nearby?latitude=31.205&longitude=29.920&radiusKm=10&onlyOpenNow=false&pageNumber=1&pageSize=20",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "branches",
+                "nearby"
+              ],
+              "query": [
+                {
+                  "key": "latitude",
+                  "value": "31.205"
+                },
+                {
+                  "key": "longitude",
+                  "value": "29.920"
+                },
+                {
+                  "key": "radiusKm",
+                  "value": "10"
+                },
+                {
+                  "key": "onlyOpenNow",
+                  "value": "false"
+                },
+                {
+                  "key": "pageNumber",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Get Public Branch Details (Public)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/branches/{{branchId}}?latitude=31.205&longitude=29.920",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "branches",
+                "{{branchId}}"
+              ],
+              "query": [
+                {
+                  "key": "latitude",
+                  "value": "31.205"
+                },
+                {
+                  "key": "longitude",
+                  "value": "29.920"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Categories",
+      "item": [
+        {
+          "name": "Get All Categories (Public)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/categories",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "categories"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Get Category By Id (Public)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/categories/{{categoryId}}",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "categories",
+                "{{categoryId}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Create Category (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/categories",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "categories"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nameEn\": \"Supplements\",\n  \"nameAr\": \"مكملات غذائية\",\n  \"slug\": \"supplements\",\n  \"imageUrl\": \"https://example.com/cat.png\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const d = pm.response.json();",
+                  "  if (d.id) pm.environment.set('categoryId', d.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Category (Admin)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/categories/{{categoryId}}",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "categories",
+                "{{categoryId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nameEn\": \"Medicines\",\n  \"nameAr\": \"الأدوية\",\n  \"slug\": \"medicines\",\n  \"imageUrl\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Set Category Active Status (Admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/categories/{{categoryId}}/status",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "categories",
+                "{{categoryId}}",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isActive\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete Category (Admin)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/categories/{{categoryId}}",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "categories",
+                "{{categoryId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Products",
+      "item": [
+        {
+          "name": "Get Products (Search & Filter)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/products?categorySlug=medicines&search=&pageNumber=1&pageSize=20",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "categorySlug",
+                  "value": "medicines"
+                },
+                {
+                  "key": "search",
+                  "value": ""
+                },
+                {
+                  "key": "pageNumber",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Get Suggested Products (Home)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/products/suggested?limit=6",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "products",
+                "suggested"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "6"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Get Product By Id (Public)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/products/{{productId}}",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "products",
+                "{{productId}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Create Product (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/products",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "products"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{categoryId}}\",\n  \"coreCatalogItemId\": null,\n  \"nameEn\": \"Orovex\",\n  \"nameAr\": \"أوروفكس\",\n  \"descriptionEn\": \"Anti-inflammatory mouthwash\",\n  \"descriptionAr\": \"مضاد للالتهاب\",\n  \"brandName\": \"Orovex\",\n  \"productType\": \"OtcMedicine\",\n  \"barcode\": \"622100000001\",\n  \"defaultPrice\": 22,\n  \"rating\": 4.8,\n  \"reviewsCount\": 50,\n  \"imageUrl\": \"https://example.com/orovex.png\",\n  \"isFeatured\": true,\n  \"displayRank\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const d = pm.response.json();",
+                  "  if (d.id) pm.environment.set('productId', d.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Product (Admin)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/products/{{productId}}",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "products",
+                "{{productId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"categoryId\": \"{{categoryId}}\",\n  \"coreCatalogItemId\": null,\n  \"nameEn\": \"Orovex Updated\",\n  \"nameAr\": \"أوروفكس\",\n  \"descriptionEn\": \"Anti-inflammatory\",\n  \"descriptionAr\": \"مضاد للالتهاب\",\n  \"brandName\": \"Orovex\",\n  \"productType\": \"OtcMedicine\",\n  \"barcode\": \"622100000001\",\n  \"defaultPrice\": 24,\n  \"rating\": 4.9,\n  \"reviewsCount\": 52,\n  \"imageUrl\": \"https://example.com/orovex.png\",\n  \"isFeatured\": true,\n  \"displayRank\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Set Product Active Status (Admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/products/{{productId}}/status",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "products",
+                "{{productId}}",
+                "status"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isActive\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete Product (Admin)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/products/{{productId}}",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "products",
+                "{{productId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Branch Inventory",
+      "item": [
+        {
+          "name": "Get Public Branch Inventory (Public)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/branches/{{branchId}}/inventory?pageNumber=1&pageSize=20",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "branches",
+                "{{branchId}}",
+                "inventory"
+              ],
+              "query": [
+                {
+                  "key": "pageNumber",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Get Branch Inventory For Management (Owner / Staff)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/branches/{{branchId}}/inventory/manage?pageNumber=1&pageSize=20",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "branches",
+                "{{branchId}}",
+                "inventory",
+                "manage"
+              ],
+              "query": [
+                {
+                  "key": "pageNumber",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Inventory Logs (Owner / Staff)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/branches/{{branchId}}/inventory/logs?pageNumber=1&pageSize=20",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "branches",
+                "{{branchId}}",
+                "inventory",
+                "logs"
+              ],
+              "query": [
+                {
+                  "key": "pageNumber",
+                  "value": "1"
+                },
+                {
+                  "key": "pageSize",
+                  "value": "20"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Add Product To Branch Inventory (Owner / Staff)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/branches/{{branchId}}/inventory",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "branches",
+                "{{branchId}}",
+                "inventory"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": \"{{productId}}\",\n  \"price\": null,\n  \"stockQuantity\": 25\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const d = pm.response.json();",
+                  "  if (d.id) pm.environment.set('inventoryId', d.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update Branch Inventory Item (Owner / Staff)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/branches/{{branchId}}/inventory/{{inventoryId}}",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "branches",
+                "{{branchId}}",
+                "inventory",
+                "{{inventoryId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"price\": 25,\n  \"stockQuantity\": 40,\n  \"isAvailable\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete Branch Inventory Item (Owner / Staff)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/branches/{{branchId}}/inventory/{{inventoryId}}",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "branches",
+                "{{branchId}}",
+                "inventory",
+                "{{inventoryId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "External Listings",
+      "item": [
+        {
+          "name": "Get Branch External Listings (Public)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/branches/{{branchId}}/external-listings",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "branches",
+                "{{branchId}}",
+                "external-listings"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Upsert External Listing Manually (Owner / Staff / Admin)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/branches/{{branchId}}/external-listings",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "branches",
+                "{{branchId}}",
+                "external-listings"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider\": \"GoogleMaps\",\n  \"externalPlaceId\": \"ChIJ-Example-Place-Id\",\n  \"externalUrl\": \"https://maps.google.com/?q=El+Shifa+Pharmacy\",\n  \"externalRating\": 4.8,\n  \"externalReviewCount\": 124\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const d = pm.response.json();",
+                  "  if (d.id) pm.environment.set('listingId', d.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sync External Listing From Provider (Owner / Staff / Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/branches/{{branchId}}/external-listings/sync",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "branches",
+                "{{branchId}}",
+                "external-listings",
+                "sync"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider\": \"GoogleMaps\",\n  \"externalPlaceId\": \"ChIJ-Example-Place-Id\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete External Listing (Owner / Staff / Admin)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{pharmacyBaseUrl}}/api/v1/branches/{{branchId}}/external-listings/{{listingId}}",
+              "host": [
+                "{{pharmacyBaseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "branches",
+                "{{branchId}}",
+                "external-listings",
+                "{{listingId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{ownerAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
