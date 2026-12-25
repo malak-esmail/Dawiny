@@ -39,7 +39,7 @@ Route::prefix('v1')->group(function () {
         ]);
 
 
-        
+
         Route::get('/patient-conditions', [
             \App\Http\Controllers\Api\V1\PatientConditionController::class,
             'index',
@@ -57,6 +57,28 @@ Route::prefix('v1')->group(function () {
 
         Route::delete('/patient-conditions/{id}', [
             \App\Http\Controllers\Api\V1\PatientConditionController::class,
+            'destroy',
+        ]);
+
+
+
+        Route::get('/patient-allergies', [
+            \App\Http\Controllers\Api\V1\PatientAllergyController::class,
+            'index',
+        ]);
+
+        Route::post('/patient-allergies', [
+            \App\Http\Controllers\Api\V1\PatientAllergyController::class,
+            'store',
+        ]);
+
+        Route::patch('/patient-allergies/{id}', [
+            \App\Http\Controllers\Api\V1\PatientAllergyController::class,
+            'update',
+        ]);
+
+        Route::delete('/patient-allergies/{id}', [
+            \App\Http\Controllers\Api\V1\PatientAllergyController::class,
             'destroy',
         ]);
 
