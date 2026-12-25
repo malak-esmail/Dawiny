@@ -62,7 +62,9 @@ public sealed class PharmacyBranchService(
             request.Longitude,
             request.Phone,
             request.OpenTime,
-            request.CloseTime);
+            request.CloseTime,
+            request.DeliveryFee,
+            request.ImageUrl);
 
         await branchRepository.AddAsync(branch, ct);
         await unitOfWork.SaveChangesAsync(ct);
@@ -111,7 +113,9 @@ public sealed class PharmacyBranchService(
             request.Longitude,
             request.Phone,
             request.OpenTime,
-            request.CloseTime);
+            request.CloseTime,
+            request.DeliveryFee,
+            request.ImageUrl);
 
         await unitOfWork.SaveChangesAsync(ct);
         return Result.Success(Map(branch, branch.Pharmacy.Name, GetEgyptLocalTime()));
@@ -240,39 +244,71 @@ public sealed class PharmacyBranchService(
         return Result.Success(MapNearby(branch, checkTime, distanceKm));
     }
 
-    private static BranchDto Map(PharmacyBranch b, string pharmacyName, TimeOnly checkTime) => new(
-        b.Id,
-        b.PharmacyId,
-        pharmacyName,
-        b.AssignedStaffUserId,
-        b.BranchName,
-        b.AddressText,
-        b.Latitude,
-        b.Longitude,
-        b.Phone,
-        b.OpenTime,
-        b.CloseTime,
-        b.Is24Hours,
-        b.ApprovalStatus.ToString(),
-        b.IsActive,
-        b.IsOpenAt(checkTime),
-        b.CreatedAt,
-        b.UpdatedAt);
+    private static BranchDto Map(PharmacyBranch b, string pharmacyName, TimeOnly checkTime)
+    {
+        var (rating, reviewsCount) = GetPrimaryRating(b);
+        return new BranchDto(
+            b.Id,
+            b.PharmacyId,
+            pharmacyName,
+            b.AssignedStaffUserId,
+            b.BranchName,
+            b.AddressText,
+            b.Latitude,
+            b.Longitude,
+            b.Phone,
+            b.DeliveryFee,
+            b.ImageUrl,
+            b.OpenTime,
+            b.CloseTime,
+            b.Is24Hours,
+            b.ApprovalStatus.ToString(),
+            b.IsActive,
+            b.IsOpenAt(checkTime),
+            rating,
+            reviewsCount,
+            b.CreatedAt,
+            b.UpdatedAt);
+    }
 
-    private static NearbyBranchDto MapNearby(PharmacyBranch b, TimeOnly checkTime, double distanceKm) => new(
-        b.Id,
-        b.PharmacyId,
-        b.Pharmacy.Name,
-        b.BranchName,
-        b.AddressText,
-        b.Latitude,
-        b.Longitude,
-        b.Phone,
-        b.OpenTime,
-        b.CloseTime,
-        b.Is24Hours,
-        b.IsOpenAt(checkTime),
-        Math.Round(distanceKm, 2));
+    private static NearbyBranchDto MapNearby(PharmacyBranch b, TimeOnly checkTime, double distanceKm)
+    {
+        var (rating, reviewsCount) = GetPrimaryRating(b);
+        var roundedKm = Math.Round(distanceKm, 2);
+        var estimatedMinutes = Math.Max(5, (int)Math.Ceiling((distanceKm / 25.0) * 60.0) + 3);
+
+        return new NearbyBranchDto(
+            b.Id,
+            b.PharmacyId,
+            b.Pharmacy.Name,
+            b.BranchName,
+            b.AddressText,
+            b.Latitude,
+            b.Longitude,
+            b.Phone,
+            b.DeliveryFee,
+            b.ImageUrl,
+            b.OpenTime,
+            b.CloseTime,
+            b.Is24Hours,
+            b.IsOpenAt(checkTime),
+            rating,
+            reviewsCount,
+            roundedKm,
+            estimatedMinutes);
+    }
+
+    private static (decimal? Rating, int ReviewsCount) GetPrimaryRating(PharmacyBranch branch)
+    {
+        var listing = branch.ExternalListings
+            .OrderByDescending(l => l.ExternalReviewCount)
+            .ThenByDescending(l => l.LastSyncedAt ?? l.UpdatedAt)
+            .FirstOrDefault();
+
+        return listing is null
+            ? (null, 0)
+            : (listing.ExternalRating, listing.ExternalReviewCount);
+    }
 
     private static TimeOnly GetEgyptLocalTime()
     {

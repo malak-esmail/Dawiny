@@ -20,6 +20,12 @@ public static class ApiControllerExtensions
     public static bool IsAdmin(this ClaimsPrincipal user)
         => user.IsInRole("Admin");
 
+    public static bool IsOwner(this ClaimsPrincipal user)
+        => user.IsInRole("PharmacyOwner");
+
+    public static bool IsStaff(this ClaimsPrincipal user)
+        => user.IsInRole("PharmacyStaff");
+
     public static IActionResult ToActionResult(this Result result)
     {
         if (result.IsSuccess)

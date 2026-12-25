@@ -43,6 +43,22 @@ public sealed class FakeIdentityServiceClient : IIdentityServiceClient
     }
 }
 
+public sealed class FakeExternalListingSyncClient : IExternalListingSyncClient
+{
+    public Task<Result<ExternalPlaceMetadata>> FetchPlaceDetailsAsync(
+        string provider,
+        string externalPlaceId,
+        CancellationToken ct = default)
+    {
+        return Task.FromResult(Result.Success(new ExternalPlaceMetadata(
+            externalPlaceId,
+            $"https://maps.google.com/?cid={externalPlaceId}",
+            4.8m,
+            124,
+            DateTime.UtcNow)));
+    }
+}
+
 public sealed class PharmacyApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     private const string TestIssuer = "Dawiny.Identity";
@@ -66,6 +82,9 @@ public sealed class PharmacyApiFactory : WebApplicationFactory<Program>, IAsyncL
 
             services.RemoveAll<IIdentityServiceClient>();
             services.AddSingleton<IIdentityServiceClient>(FakeIdentityClient);
+
+            services.RemoveAll<IExternalListingSyncClient>();
+            services.AddSingleton<IExternalListingSyncClient, FakeExternalListingSyncClient>();
         });
     }
 

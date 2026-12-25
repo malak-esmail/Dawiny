@@ -19,6 +19,8 @@ public sealed class PharmacyDbContext(
     public DbSet<PharmacyBranch> PharmacyBranches => Set<PharmacyBranch>();
     public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>();
     public DbSet<StoreProduct> StoreProducts => Set<StoreProduct>();
+    public DbSet<BranchExternalListing> BranchExternalListings => Set<BranchExternalListing>();
+    public DbSet<BranchInventory> BranchInventories => Set<BranchInventory>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

@@ -28,11 +28,18 @@ public static class DependencyInjection
         services.AddScoped<IPharmacyBranchRepository, PharmacyBranchRepository>();
         services.AddScoped<IProductCategoryRepository, ProductCategoryRepository>();
         services.AddScoped<IStoreProductRepository, StoreProductRepository>();
+        services.AddScoped<IBranchExternalListingRepository, BranchExternalListingRepository>();
+        services.AddScoped<IBranchInventoryRepository, BranchInventoryRepository>();
 
         var identityBaseUrl = configuration["Services:IdentityUrl"] ?? "https://localhost:7230/";
         services.AddHttpClient<IIdentityServiceClient, IdentityServiceClient>(client =>
         {
             client.BaseAddress = new Uri(identityBaseUrl.EndsWith('/') ? identityBaseUrl : identityBaseUrl + "/");
+            client.Timeout = TimeSpan.FromSeconds(15);
+        });
+
+        services.AddHttpClient<IExternalListingSyncClient, GooglePlacesListingClient>(client =>
+        {
             client.Timeout = TimeSpan.FromSeconds(15);
         });
 

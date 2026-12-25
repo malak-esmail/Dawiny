@@ -1,0 +1,33 @@
+namespace Pharmacy.Application.Features.Inventories.DTOs;
+
+public sealed record AddBranchInventoryRequest(
+    Guid ProductId,
+    decimal? Price,
+    int StockQuantity,
+    bool? IsAvailable = null);
+
+public sealed record UpdateBranchInventoryRequest(
+    decimal? Price,
+    int StockQuantity,
+    bool? IsAvailable = null);
+
+public sealed record BranchInventoryDto(
+    Guid Id,
+    Guid BranchId,
+    Guid ProductId,
+    string ProductNameSnapshot,
+    string ProductNameEn,
+    string ProductNameAr,
+    string? DescriptionEn,
+    string BrandName,
+    string ProductType,
+    string CategoryNameEn,
+    string? ImageUrl,
+    decimal Price,
+    decimal DefaultProductPrice,
+    int StockQuantity,
+    int ReservedQuantity,
+    int AvailableQuantity,
+    bool IsAvailable,
+    DateTime CreatedAt,
+    DateTime UpdatedAt);

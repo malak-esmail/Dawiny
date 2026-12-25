@@ -46,6 +46,8 @@ public sealed class PharmacyBranchConfiguration : IEntityTypeConfiguration<Pharm
         builder.Property(x => x.Latitude).HasPrecision(9, 6).IsRequired();
         builder.Property(x => x.Longitude).HasPrecision(9, 6).IsRequired();
         builder.Property(x => x.Phone).HasMaxLength(20).IsRequired();
+        builder.Property(x => x.DeliveryFee).HasPrecision(18, 2).IsRequired();
+        builder.Property(x => x.ImageUrl).HasColumnType("text");
         builder.Property(x => x.OpenTime).IsRequired();
         builder.Property(x => x.CloseTime).IsRequired();
         builder.Property(x => x.ApprovalStatus)
@@ -165,6 +167,65 @@ public sealed class StoreProductConfiguration : IEntityTypeConfiguration<StorePr
         builder.HasOne(x => x.Category)
             .WithMany(c => c.Products)
             .HasForeignKey(x => x.CategoryId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class BranchExternalListingConfiguration : IEntityTypeConfiguration<BranchExternalListing>
+{
+    public void Configure(EntityTypeBuilder<BranchExternalListing> builder)
+    {
+        builder.ToTable("branch_external_listings");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.Provider).HasMaxLength(50).IsRequired();
+        builder.Property(x => x.ExternalPlaceId).HasMaxLength(255).IsRequired();
+        builder.Property(x => x.ExternalUrl).HasColumnType("text");
+        builder.Property(x => x.ExternalRating).HasPrecision(3, 2);
+
+        builder.HasQueryFilter(x => !x.IsDeleted && !x.Branch.IsDeleted);
+
+        builder.HasIndex(x => x.BranchId);
+        builder.HasIndex(x => new { x.BranchId, x.Provider })
+            .IsUnique()
+            .HasFilter("\"IsDeleted\" = FALSE");
+
+        builder.HasOne(x => x.Branch)
+            .WithMany(b => b.ExternalListings)
+            .HasForeignKey(x => x.BranchId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public sealed class BranchInventoryConfiguration : IEntityTypeConfiguration<BranchInventory>
+{
+    public void Configure(EntityTypeBuilder<BranchInventory> builder)
+    {
+        builder.ToTable("branch_inventories");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.ProductNameSnapshot).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.Price).HasPrecision(18, 2).IsRequired();
+        builder.Property(x => x.StockQuantity).IsRequired();
+        builder.Property(x => x.ReservedQuantity).IsRequired();
+        builder.Property(x => x.IsAvailable).IsRequired();
+
+        builder.HasQueryFilter(x => !x.IsDeleted && !x.Branch.IsDeleted && !x.Product.IsDeleted);
+
+        builder.HasIndex(x => x.BranchId);
+        builder.HasIndex(x => x.ProductId);
+        builder.HasIndex(x => new { x.BranchId, x.ProductId })
+            .IsUnique()
+            .HasFilter("\"IsDeleted\" = FALSE");
+
+        builder.HasOne(x => x.Branch)
+            .WithMany(b => b.Inventories)
+            .HasForeignKey(x => x.BranchId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(x => x.Product)
+            .WithMany()
+            .HasForeignKey(x => x.ProductId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

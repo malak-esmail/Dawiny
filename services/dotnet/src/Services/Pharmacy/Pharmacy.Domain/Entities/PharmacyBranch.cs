@@ -12,6 +12,8 @@ public class PharmacyBranch : BaseEntity, ISoftDeletable
     public decimal Latitude { get; private set; }
     public decimal Longitude { get; private set; }
     public string Phone { get; private set; } = string.Empty;
+    public decimal DeliveryFee { get; private set; }
+    public string? ImageUrl { get; private set; }
     public TimeOnly OpenTime { get; private set; }
     public TimeOnly CloseTime { get; private set; }
     public PharmacyApprovalStatus ApprovalStatus { get; private set; } = PharmacyApprovalStatus.Approved;
@@ -20,6 +22,8 @@ public class PharmacyBranch : BaseEntity, ISoftDeletable
     public DateTime? DeletedAt { get; private set; }
 
     public Pharmacy Pharmacy { get; private set; } = null!;
+    public ICollection<BranchExternalListing> ExternalListings { get; private set; } = new List<BranchExternalListing>();
+    public ICollection<BranchInventory> Inventories { get; private set; } = new List<BranchInventory>();
 
     public bool Is24Hours => OpenTime == CloseTime;
 
@@ -34,7 +38,9 @@ public class PharmacyBranch : BaseEntity, ISoftDeletable
         decimal longitude,
         string phone,
         TimeOnly openTime,
-        TimeOnly closeTime)
+        TimeOnly closeTime,
+        decimal deliveryFee = 0m,
+        string? imageUrl = null)
     {
         return new PharmacyBranch
         {
@@ -45,6 +51,8 @@ public class PharmacyBranch : BaseEntity, ISoftDeletable
             Latitude = latitude,
             Longitude = longitude,
             Phone = phone.Trim(),
+            DeliveryFee = decimal.Round(Math.Max(0m, deliveryFee), 2),
+            ImageUrl = string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl.Trim(),
             OpenTime = openTime,
             CloseTime = closeTime,
             ApprovalStatus = PharmacyApprovalStatus.Approved,
@@ -59,13 +67,17 @@ public class PharmacyBranch : BaseEntity, ISoftDeletable
         decimal longitude,
         string phone,
         TimeOnly openTime,
-        TimeOnly closeTime)
+        TimeOnly closeTime,
+        decimal deliveryFee = 0m,
+        string? imageUrl = null)
     {
         BranchName = branchName.Trim();
         AddressText = addressText.Trim();
         Latitude = latitude;
         Longitude = longitude;
         Phone = phone.Trim();
+        DeliveryFee = decimal.Round(Math.Max(0m, deliveryFee), 2);
+        ImageUrl = string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl.Trim();
         OpenTime = openTime;
         CloseTime = closeTime;
         Touch();

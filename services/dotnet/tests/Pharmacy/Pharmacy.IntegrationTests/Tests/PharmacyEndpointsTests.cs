@@ -7,6 +7,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pharmacy.Application.Features.Branches.DTOs;
 using Pharmacy.Application.Features.Catalog.DTOs;
+using Pharmacy.Application.Features.ExternalListings.DTOs;
+using Pharmacy.Application.Features.Inventories.DTOs;
 using Pharmacy.Application.Features.Pharmacies.DTOs;
 using Pharmacy.Domain.Enums;
 using Pharmacy.Infrastructure.Persistence;
@@ -258,5 +260,108 @@ public sealed class PharmacyEndpointsTests : IClassFixture<PharmacyApiFactory>
             .ToListAsync();
         productLogs.Should().Contain(l => l.EntityName == "StoreProduct" && l.Action == "Created");
         productLogs.Should().Contain(l => l.EntityName == "StoreProduct" && l.Action == "SoftDeleted");
+    }
+
+    [Fact]
+    public async Task BranchInventory_And_ExternalListings_EndToEnd_ShouldWork()
+    {
+        var ownerToken = PharmacyApiFactory.GenerateToken(Guid.NewGuid(), "PharmacyOwner", "owner@shifa.com");
+        var adminToken = PharmacyApiFactory.GenerateToken(Guid.NewGuid(), "Admin", "admin@dawiny.com");
+
+        // Setup approved pharmacy + branch with delivery fee & image
+        var regRes = await SendAuthedAsync(
+            HttpMethod.Post,
+            "/api/v1/pharmacies",
+            ownerToken,
+            new RegisterPharmacyRequest("El Shifa", $"CR-{Guid.NewGuid():N}"[..16], "lic/shifa.pdf"));
+        var pharmacy = (await regRes.Content.ReadFromJsonAsync<PharmacyDto>())!;
+        await SendAuthedAsync(
+            HttpMethod.Patch,
+            $"/api/v1/pharmacies/{pharmacy.Id}/review",
+            adminToken,
+            new ReviewPharmacyRequest(PharmacyApprovalStatus.Approved, null));
+
+        var staffEmail = $"staff_{Guid.NewGuid():N}@shifa.com";
+        var branchRes = await SendAuthedAsync(
+            HttpMethod.Post,
+            $"/api/v1/pharmacies/{pharmacy.Id}/branches",
+            ownerToken,
+            new CreateBranchRequest(
+                "El Shifa Main", "123 Al Giesh Road Street", 31.2001m, 29.9187m, "03 4406757",
+                new TimeOnly(9, 0), new TimeOnly(23, 0),
+                "Branch Staff", staffEmail, null, "Password@123",
+                DeliveryFee: 20.00m, ImageUrl: "https://cdn.example.com/shifa.jpg"));
+        branchRes.StatusCode.Should().Be(HttpStatusCode.Created);
+        var branch = (await branchRes.Content.ReadFromJsonAsync<BranchDto>())!;
+        var staffToken = PharmacyApiFactory.GenerateToken(branch.AssignedStaffUserId, "PharmacyStaff", staffEmail);
+
+        // Sync external listing -> appears on public branch lookup
+        var syncRes = await SendAuthedAsync(
+            HttpMethod.Post,
+            $"/api/v1/branches/{branch.Id}/external-listings/sync",
+            ownerToken,
+            new SyncExternalListingRequest("GoogleMaps", "ChIJ-Shifa-1"));
+        syncRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var listing = (await syncRes.Content.ReadFromJsonAsync<BranchExternalListingDto>())!;
+        listing.ExternalRating.Should().Be(4.8m);
+        listing.ExternalReviewCount.Should().Be(124);
+
+        var publicBranchRes = await _client.GetAsync($"/api/v1/branches/{branch.Id}?latitude=31.205&longitude=29.920");
+        publicBranchRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var publicBranch = (await publicBranchRes.Content.ReadFromJsonAsync<NearbyBranchDto>())!;
+        publicBranch.DeliveryFee.Should().Be(20.00m);
+        publicBranch.ImageUrl.Should().Be("https://cdn.example.com/shifa.jpg");
+        publicBranch.Rating.Should().Be(4.8m);
+        publicBranch.ReviewsCount.Should().Be(124);
+        publicBranch.EstimatedMinutes.Should().BeGreaterThanOrEqualTo(5);
+
+        // Admin adds a store product; branch staff adds it to inventory without specifying price (inherits DefaultPrice)
+        var cats = (await (await _client.GetAsync("/api/v1/categories")).Content.ReadFromJsonAsync<List<CategoryDto>>())!;
+        var medCatId = cats.First(c => c.Slug == "medicines").Id;
+        var prodRes = await SendAuthedAsync(
+            HttpMethod.Post,
+            "/api/v1/products",
+            adminToken,
+            new CreateProductRequest(
+                medCatId, null, "Orovex", "أوروفكس", "Anti-inflammatory", "مضاد للالتهاب", "Orovex",
+                ProductType.OtcMedicine, $"BC-{Guid.NewGuid():N}"[..16], 22.00m, 4.9m, 50, null, true, 1));
+        var product = (await prodRes.Content.ReadFromJsonAsync<ProductDto>())!;
+
+        var addInvRes = await SendAuthedAsync(
+            HttpMethod.Post,
+            $"/api/v1/branches/{branch.Id}/inventory",
+            staffToken,
+            new AddBranchInventoryRequest(product.Id, Price: null, StockQuantity: 10));
+        addInvRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var inv = (await addInvRes.Content.ReadFromJsonAsync<BranchInventoryDto>())!;
+        inv.Price.Should().Be(22.00m);
+        inv.IsAvailable.Should().BeTrue();
+
+        // Update price and drop stock to 0 -> isAvailable turns false automatically and leaves public listing
+        var zeroStockRes = await SendAuthedAsync(
+            HttpMethod.Put,
+            $"/api/v1/branches/{branch.Id}/inventory/{inv.Id}",
+            staffToken,
+            new UpdateBranchInventoryRequest(Price: 25.00m, StockQuantity: 0));
+        zeroStockRes.StatusCode.Should().Be(HttpStatusCode.OK);
+        var updatedInv = (await zeroStockRes.Content.ReadFromJsonAsync<BranchInventoryDto>())!;
+        updatedInv.Price.Should().Be(25.00m);
+        updatedInv.IsAvailable.Should().BeFalse();
+
+        var publicInvEmpty = (await (await _client.GetAsync($"/api/v1/branches/{branch.Id}/inventory"))
+            .Content.ReadFromJsonAsync<PagedList<BranchInventoryDto>>())!;
+        publicInvEmpty.Items.Should().BeEmpty();
+
+        // Restock -> automatically available again and visible publicly with branch price 25.00
+        var restockRes = await SendAuthedAsync(
+            HttpMethod.Put,
+            $"/api/v1/branches/{branch.Id}/inventory/{inv.Id}",
+            ownerToken,
+            new UpdateBranchInventoryRequest(Price: null, StockQuantity: 15));
+        restockRes.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var publicInvNow = (await (await _client.GetAsync($"/api/v1/branches/{branch.Id}/inventory"))
+            .Content.ReadFromJsonAsync<PagedList<BranchInventoryDto>>())!;
+        publicInvNow.Items.Should().ContainSingle(i => i.Id == inv.Id && i.Price == 25.00m && i.AvailableQuantity == 15);
     }
 }

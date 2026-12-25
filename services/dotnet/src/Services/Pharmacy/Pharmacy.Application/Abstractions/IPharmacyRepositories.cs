@@ -52,6 +52,29 @@ public interface IStoreProductRepository
     Task AddAsync(StoreProduct product, CancellationToken ct = default);
 }
 
+public interface IBranchExternalListingRepository
+{
+    Task<BranchExternalListing?> GetByIdAsync(Guid id, CancellationToken ct = default);
+    Task<BranchExternalListing?> GetByBranchAndProviderAsync(Guid branchId, string provider, CancellationToken ct = default);
+    Task<IReadOnlyList<BranchExternalListing>> GetByBranchIdAsync(Guid branchId, CancellationToken ct = default);
+    Task AddAsync(BranchExternalListing listing, CancellationToken ct = default);
+}
+
+public interface IBranchInventoryRepository
+{
+    Task<BranchInventory?> GetByIdWithDetailsAsync(Guid id, CancellationToken ct = default);
+    Task<BranchInventory?> GetByBranchAndProductAsync(Guid branchId, Guid productId, CancellationToken ct = default);
+    Task<PagedList<BranchInventory>> GetPagedByBranchAsync(
+        Guid branchId,
+        Guid? categoryId,
+        string? search,
+        bool onlyAvailable,
+        int pageNumber,
+        int pageSize,
+        CancellationToken ct = default);
+    Task AddAsync(BranchInventory item, CancellationToken ct = default);
+}
+
 public interface IUnitOfWork
 {
     Task<int> SaveChangesAsync(CancellationToken ct = default);

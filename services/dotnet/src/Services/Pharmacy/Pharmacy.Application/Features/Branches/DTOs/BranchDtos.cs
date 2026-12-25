@@ -11,7 +11,9 @@ public sealed record CreateBranchRequest(
     string StaffFullName,
     string StaffEmail,
     string? StaffPhoneNumber,
-    string StaffPassword);
+    string StaffPassword,
+    decimal DeliveryFee = 0m,
+    string? ImageUrl = null);
 
 public sealed record UpdateBranchRequest(
     string BranchName,
@@ -20,7 +22,9 @@ public sealed record UpdateBranchRequest(
     decimal Longitude,
     string Phone,
     TimeOnly OpenTime,
-    TimeOnly CloseTime);
+    TimeOnly CloseTime,
+    decimal DeliveryFee = 0m,
+    string? ImageUrl = null);
 
 public sealed record BranchDto(
     Guid Id,
@@ -32,12 +36,16 @@ public sealed record BranchDto(
     decimal Latitude,
     decimal Longitude,
     string Phone,
+    decimal DeliveryFee,
+    string? ImageUrl,
     TimeOnly OpenTime,
     TimeOnly CloseTime,
     bool Is24Hours,
     string ApprovalStatus,
     bool IsActive,
     bool IsOpenNow,
+    decimal? Rating,
+    int ReviewsCount,
     DateTime CreatedAt,
     DateTime UpdatedAt);
 
@@ -50,8 +58,13 @@ public sealed record NearbyBranchDto(
     decimal Latitude,
     decimal Longitude,
     string Phone,
+    decimal DeliveryFee,
+    string? ImageUrl,
     TimeOnly OpenTime,
     TimeOnly CloseTime,
     bool Is24Hours,
     bool IsOpenNow,
-    double DistanceKm);
+    decimal? Rating,
+    int ReviewsCount,
+    double DistanceKm,
+    int EstimatedMinutes);

@@ -67,15 +67,18 @@ public sealed class PharmacyBranchRepository(PharmacyDbContext db) : IPharmacyBr
     public Task<PharmacyBranch?> GetByIdWithPharmacyAsync(Guid id, CancellationToken ct = default)
         => db.PharmacyBranches
             .Include(x => x.Pharmacy)
+            .Include(x => x.ExternalListings)
             .FirstOrDefaultAsync(x => x.Id == id, ct);
 
     public Task<PharmacyBranch?> GetByAssignedStaffUserIdAsync(Guid staffUserId, CancellationToken ct = default)
         => db.PharmacyBranches
             .Include(x => x.Pharmacy)
+            .Include(x => x.ExternalListings)
             .FirstOrDefaultAsync(x => x.AssignedStaffUserId == staffUserId, ct);
 
     public async Task<IReadOnlyList<PharmacyBranch>> GetByPharmacyIdAsync(Guid pharmacyId, CancellationToken ct = default)
         => await db.PharmacyBranches
+            .Include(x => x.ExternalListings)
             .Where(x => x.PharmacyId == pharmacyId)
             .OrderBy(x => x.BranchName)
             .ToListAsync(ct);
@@ -83,6 +86,7 @@ public sealed class PharmacyBranchRepository(PharmacyDbContext db) : IPharmacyBr
     public async Task<IReadOnlyList<PharmacyBranch>> GetOperationalBranchesAsync(CancellationToken ct = default)
         => await db.PharmacyBranches
             .Include(x => x.Pharmacy)
+            .Include(x => x.ExternalListings)
             .AsNoTracking()
             .Where(b => b.IsActive &&
                         b.ApprovalStatus == PharmacyApprovalStatus.Approved &&
@@ -203,4 +207,90 @@ public sealed class StoreProductRepository(PharmacyDbContext db) : IStoreProduct
 
     public async Task AddAsync(StoreProduct product, CancellationToken ct = default)
         => await db.StoreProducts.AddAsync(product, ct);
+}
+
+public sealed class BranchExternalListingRepository(PharmacyDbContext db) : IBranchExternalListingRepository
+{
+    public Task<BranchExternalListing?> GetByIdAsync(Guid id, CancellationToken ct = default)
+        => db.BranchExternalListings.FirstOrDefaultAsync(x => x.Id == id, ct);
+
+    public Task<BranchExternalListing?> GetByBranchAndProviderAsync(Guid branchId, string provider, CancellationToken ct = default)
+        => db.BranchExternalListings.FirstOrDefaultAsync(
+            x => x.BranchId == branchId && x.Provider.ToLower() == provider.ToLower(),
+            ct);
+
+    public async Task<IReadOnlyList<BranchExternalListing>> GetByBranchIdAsync(Guid branchId, CancellationToken ct = default)
+        => await db.BranchExternalListings
+            .AsNoTracking()
+            .Where(x => x.BranchId == branchId)
+            .OrderByDescending(x => x.UpdatedAt)
+            .ToListAsync(ct);
+
+    public async Task AddAsync(BranchExternalListing listing, CancellationToken ct = default)
+        => await db.BranchExternalListings.AddAsync(listing, ct);
+}
+
+public sealed class BranchInventoryRepository(PharmacyDbContext db) : IBranchInventoryRepository
+{
+    public Task<BranchInventory?> GetByIdWithDetailsAsync(Guid id, CancellationToken ct = default)
+        => db.BranchInventories
+            .Include(x => x.Product)
+            .ThenInclude(p => p.Category)
+            .FirstOrDefaultAsync(x => x.Id == id, ct);
+
+    public Task<BranchInventory?> GetByBranchAndProductAsync(Guid branchId, Guid productId, CancellationToken ct = default)
+        => db.BranchInventories
+            .Include(x => x.Product)
+            .ThenInclude(p => p.Category)
+            .FirstOrDefaultAsync(x => x.BranchId == branchId && x.ProductId == productId, ct);
+
+    public async Task<PagedList<BranchInventory>> GetPagedByBranchAsync(
+        Guid branchId,
+        Guid? categoryId,
+        string? search,
+        bool onlyAvailable,
+        int pageNumber,
+        int pageSize,
+        CancellationToken ct = default)
+    {
+        var query = db.BranchInventories
+            .Include(x => x.Product)
+            .ThenInclude(p => p.Category)
+            .AsNoTracking()
+            .Where(x => x.BranchId == branchId);
+
+        if (onlyAvailable)
+        {
+            query = query.Where(x =>
+                x.IsAvailable &&
+                x.StockQuantity - x.ReservedQuantity > 0 &&
+                x.Product.IsActive &&
+                x.Product.Category.IsActive);
+        }
+
+        if (categoryId.HasValue)
+            query = query.Where(x => x.Product.CategoryId == categoryId.Value);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLowerInvariant();
+            query = query.Where(x =>
+                x.ProductNameSnapshot.ToLower().Contains(term) ||
+                x.Product.NameEn.ToLower().Contains(term) ||
+                x.Product.NameAr.ToLower().Contains(term) ||
+                x.Product.BrandName.ToLower().Contains(term));
+        }
+
+        var total = await query.CountAsync(ct);
+        var items = await query
+            .OrderBy(x => x.Product.NameEn)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+
+        return new PagedList<BranchInventory>(items, pageNumber, pageSize, total);
+    }
+
+    public async Task AddAsync(BranchInventory item, CancellationToken ct = default)
+        => await db.BranchInventories.AddAsync(item, ct);
 }
