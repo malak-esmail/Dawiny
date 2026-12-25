@@ -21,6 +21,47 @@ Route::prefix('v1')->group(function () {
         ]);
     });
 
+    Route::middleware('identity')->group(function () {
+
+        Route::get('/patient-profile', [
+            \App\Http\Controllers\Api\V1\PatientProfileController::class,
+            'show',
+        ]);
+
+        Route::post('/patient-profile', [
+            \App\Http\Controllers\Api\V1\PatientProfileController::class,
+            'store',
+        ]);
+
+        Route::patch('/patient-profile', [
+            \App\Http\Controllers\Api\V1\PatientProfileController::class,
+            'update',
+        ]);
+
+
+        
+        Route::get('/patient-conditions', [
+            \App\Http\Controllers\Api\V1\PatientConditionController::class,
+            'index',
+        ]);
+
+        Route::post('/patient-conditions', [
+            \App\Http\Controllers\Api\V1\PatientConditionController::class,
+            'store',
+        ]);
+
+        Route::patch('/patient-conditions/{id}', [
+            \App\Http\Controllers\Api\V1\PatientConditionController::class,
+            'update',
+        ]);
+
+        Route::delete('/patient-conditions/{id}', [
+            \App\Http\Controllers\Api\V1\PatientConditionController::class,
+            'destroy',
+        ]);
+
+    });
+
 });
 
 
