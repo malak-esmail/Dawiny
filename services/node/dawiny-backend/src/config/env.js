@@ -25,6 +25,12 @@ const env = {
   aiExtractorTimeoutMs: toInt(process.env.AI_EXTRACTOR_TIMEOUT_MS, 8000),
   aiDefaultModel: process.env.AI_DEFAULT_MODEL || 'gemini-3.8-flash',
   authMode: process.env.AUTH_MODE || 'header_dev',
+  jwtSecret: process.env.JWT_SECRET || '',
+  jwtIssuer: process.env.JWT_ISSUER || 'Dawiny.Identity',
+  jwtAudience: process.env.JWT_AUDIENCE || 'Dawiny.Clients',
+
+  
 };
 
 module.exports = env;
+ 
