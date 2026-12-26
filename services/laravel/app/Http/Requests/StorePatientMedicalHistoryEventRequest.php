@@ -12,7 +12,6 @@ class StorePatientMedicalHistoryEventRequest extends FormRequest
         return true;
     }
 
-
     public function rules(): array
     {
         return [
@@ -21,16 +20,18 @@ class StorePatientMedicalHistoryEventRequest extends FormRequest
                 Rule::in(['surgery', 'hospitalization', 'treatment']),
             ],
 
-            'description' => ['required', 'string'],
+            'description' => [
+                'required',
+                'string',
+                'max:5000',
+            ],
 
             'occurred_on' => [
                 'required_without:occurred_year',
                 'nullable',
                 'date_format:Y-m-d',
                 'before_or_equal:today',
-                Rule::prohibitedIf(
-                    fn () => $this->filled('occurred_year')
-                ),
+                Rule::prohibitedIf(fn () => $this->filled('occurred_year')),
             ],
 
             'occurred_year' => [
@@ -38,13 +39,15 @@ class StorePatientMedicalHistoryEventRequest extends FormRequest
                 'nullable',
                 'integer',
                 'between:1900,' . now()->year,
-                Rule::prohibitedIf(
-                    fn () => $this->filled('occurred_on')
-                ),
+                Rule::prohibitedIf(fn () => $this->filled('occurred_on')),
             ],
-            
-            'notes' => ['sometimes', 'nullable', 'string'],
+
+            'notes' => [
+                'sometimes',
+                'nullable',
+                'string',
+                'max:5000',
+            ],
         ];
     }
-
 }
