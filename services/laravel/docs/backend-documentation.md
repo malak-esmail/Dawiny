@@ -61,6 +61,8 @@ Each microservice owns its own database. There are no cross-service database for
 ### Notes
 Laravel validates the JWT and derives the external user UUID from the token's `sub` claim. The client must not submit or choose `user_id` to select a patient.
 
+Tokens without an expiry (`exp`) claim are rejected.
+
 `GET /api/v1/health` is public. All other endpoints require a valid Identity-issued JWT. A `401` response means the token is missing, invalid, or expired.
 
 ## 4. Endpoints
@@ -175,6 +177,8 @@ Fields:
 
 Provide exactly one non-empty value for `occurred_on` or `occurred_year`; they cannot both contain values. The other field may be sent as `null`. When a PATCH changes from date precision to year precision (or vice versa), explicitly clear the previous field with `null`. The same date/year exclusivity and future-date/year restrictions are enforced during updates.
 
+- "Today" and the current year are evaluated in Africa/Cairo time.
+
 Example:
 ```json
 {
@@ -245,7 +249,7 @@ Configure local PostgreSQL and Identity JWT verification variables in `.env` usi
 
 ## 8. Automated tests
 
-The reported test result for this implementation was **66 tests passed, 269 assertions**.
+The reported test result for this implementation was **75 tests passed, 277 assertions**.
 
 The PHPUnit configuration uses a dedicated `dawiny_core_test` database, separate from `dawiny_core`. Run:
 ```bash
