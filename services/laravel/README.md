@@ -199,10 +199,10 @@ Health check:
 https://dawiny-production.up.railway.app/api/v1/health
 ```
 
-Identity Service:
+Swagger UI:
 
 ```text
-https://pharma-identity.runasp.net
+https://dawiny-production.up.railway.app/docs
 ```
 
 ## 9. Testing
