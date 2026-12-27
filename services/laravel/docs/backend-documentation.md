@@ -90,12 +90,14 @@ Base path: `/api/v1`.
 - `PATCH` partially updates that profile.
 
 Current fields:
-- `date_of_birth`
-- `gender`: `female`, `male`, `prefer_not_to_say`
-- `height_cm`, `weight_kg`
-- `conditions_disclosure`: `unknown`, `none`, `has_conditions`, `not_sure`
-- `allergies_disclosure`: `unknown`, `none`, `has_allergies`, `not_sure`
-- `medical_notes`
+- `date_of_birth`: optional; future dates are rejected.
+- `gender`: optional; allowed values are `female`, `male`, `prefer_not_to_say`.
+- `height_cm`, `weight_kg`: optional.
+- `conditions_disclosure`: `unknown`, `none`, `has_conditions`, `not_sure`.
+- `allergies_disclosure`: `unknown`, `none`, `has_allergies`, `not_sure`.
+- `medical_notes`: optional.
+
+A patient can create only one profile. A duplicate profile creation returns `409 Conflict`. The API rejects an invalid gender value and a future date of birth with `422 Unprocessable Entity`.
 
 `user_id` is derived from the Identity token and is not a client-controlled field.
 
@@ -117,7 +119,7 @@ Example create body:
 Fields:
 - `condition_name`: required, maximum 150 characters.
 - `condition_code`: optional, maximum 50 characters.
-- `details`: optional text.
+- `details`: optional, nullable text; maximum 5000 characters.
 
 Example:
 ```json
@@ -154,12 +156,12 @@ No Known Allergies is represented by `allergies_disclosure = none` in the patien
 
 Fields:
 - `event_type`: `surgery`, `hospitalization`, or `treatment`.
-- `description`: required.
-- `occurred_on`: optional exact date.
-- `occurred_year`: optional year (1900–2100).
-- `notes`: optional.
+- `description`: required string; maximum 5000 characters.
+- `occurred_on`: required when `occurred_year` is not provided; nullable; must use `YYYY-MM-DD` format and cannot be in the future.
+- `occurred_year`: required when `occurred_on` is not provided; nullable integer from 1900 through the current calendar year. Future years are rejected.
+- `notes`: optional, nullable string; maximum 5000 characters.
 
-Provide exactly one of `occurred_on` or `occurred_year`. Future dates/years are rejected. When a PATCH changes from date precision to year precision (or vice versa), explicitly clear the previous field with `null`.
+Provide exactly one non-empty value for `occurred_on` or `occurred_year`; they cannot both contain values. The other field may be sent as `null`. When a PATCH changes from date precision to year precision (or vice versa), explicitly clear the previous field with `null`. The same date/year exclusivity and future-date/year restrictions are enforced during updates.
 
 Example:
 ```json
@@ -176,12 +178,15 @@ Example:
 
 - Primary identifiers use UUIDs.
 - Patient-owned resources are scoped through the authenticated patient's profile.
-- Conditions are unique per patient by condition name.
+- Conditions are unique per patient by condition name; attempting to add a duplicate returns `422 Unprocessable Entity`.
+- Condition `condition_name` is required (maximum 150 characters), `condition_code` is optional (maximum 50 characters), and `details` is optional/nullable (maximum 5000 characters).
 - Allergies are unique per patient by allergen type and allergen name.
 - Allergy type: `medication`, `food`, `other`.
 - Allergy severity: nullable or `mild`, `moderate`, `severe`.
 - Medical history event type: `surgery`, `hospitalization`, `treatment`.
-- An event cannot have both `occurred_on` and `occurred_year`.
+- Medical history `description` is required (maximum 5000 characters); `notes` is optional/nullable (maximum 5000 characters).
+- Exactly one non-empty value must be provided for `occurred_on` or `occurred_year`; both cannot contain values.
+- `occurred_on` must use `YYYY-MM-DD`; `occurred_year` must be an integer from 1900 through the current calendar year.
 - Medical history dates/years cannot be in the future.
 - Deleting a patient profile cascades to its patient-owned medical data.
 
@@ -197,7 +202,7 @@ Most responses use a JSON envelope with `success`, optional `message`, and `data
 
 ## 6. Postman setup
 
-1. Import `docs/postman/Dawiny-Laravel-Core.postman_collection.json`.
+1. Import `docs/postman/Dawiny Laravel Core API (v1).postman_collection.json`.
 2. Set `baseUrl` to either the production URL above or `http://127.0.0.1:8000`.
 3. Obtain an access token from the external Identity service and set `accessToken`.
 4. Run `Health Check` first. Then run `Test Identity Authentication` to check the token.
@@ -239,7 +244,7 @@ Production API base URL: `https://dawiny-production.up.railway.app`
 Health check:
 `https://dawiny-production.up.railway.app/api/v1/health`
 
-The hosted API and health endpoint were verified during deployment. A hosted Swagger UI URL is not included here because it has not yet been deployed/verified. The OpenAPI file is available in this package at `docs/openapi.yaml`.
+The hosted API and health endpoint were verified during deployment. The Swagger UI is served at `/docs`, and the OpenAPI specification is served at `/openapi.yaml` when these routes are deployed. The OpenAPI source file is available in this package at `docs/openapi.yaml`.
 
 ## 10. Security notes
 

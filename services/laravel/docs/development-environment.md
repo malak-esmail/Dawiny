@@ -291,4 +291,4 @@ The latest recorded local test run completed with:
 - [Main Project README](../README.md)
 - [Backend Documentation](backend-documentation.md)
 - [OpenAPI Specification](openapi.yaml)
-- [Postman Collection](postman/Dawiny-Laravel-Core.postman_collection.json)
+- [Postman Collection](docs/postman/Dawiny%20Laravel%20Core%20API%20(v1).postman_collection.json)

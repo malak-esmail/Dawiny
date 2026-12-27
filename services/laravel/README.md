@@ -50,7 +50,7 @@ services/laravel/
 │   ├── backend-documentation.md
 │   ├── openapi.yaml
 │   └── postman/
-│       └── Dawiny-Laravel-Core.postman_collection.json
+│       └── Dawiny Laravel Core API (v1).postman_collection.json
 ├── routes/
 ├── tests/
 ├── .env.example
