@@ -31,6 +31,12 @@ class AuthenticateWithIdentity
             $request->attributes->set('identity_user_id', $payload->sub);
 
         } catch (Throwable $exception) {
+
+            logger()->error('JWT verification failed', [
+                'exception_class' => get_class($exception),
+                'reason' => $exception->getMessage(),
+            ]);
+
             return response()->json([
                 'success' => false,
                 'message' => 'Invalid or expired token.',

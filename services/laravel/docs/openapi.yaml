@@ -1,0 +1,1089 @@
+openapi: 3.0.3
+info:
+  title: Dawiny Laravel Core API
+  version: 1.0.0
+  description: |
+    REST API for Dawiny Patient Core.
+    Laravel Core owns patient profiles and patient medical data.
+    Login and token issuance are handled by the external Dawiny .NET Identity service.
+externalDocs:
+  description: Identity service Swagger (register and login)
+  url: https://pharma-identity.runasp.net/swagger/index.html
+servers:
+- url: https://dawiny-production.up.railway.app
+  description: Production Laravel Core API
+- url: http://127.0.0.1:8000
+  description: Local Laravel development server
+tags:
+- name: Health
+  description: Public reachability check.
+- name: Identity Integration
+  description: JWT diagnostics.
+- name: Patient Profile
+  description: The authenticated patient's profile.
+- name: Patient Conditions
+  description: Conditions of the authenticated patient.
+- name: Patient Allergies
+  description: Allergies of the authenticated patient.
+- name: Patient Medical History Events
+  description: Surgeries, hospitalizations and treatments.
+security:
+- BearerAuth: []
+paths:
+  /api/v1/health:
+    get:
+      tags:
+      - Health
+      operationId: getHealth
+      summary: Health check
+      description: Public endpoint used to verify that the Laravel API is reachable.
+      security: []
+      responses:
+        '200':
+          description: Service is reachable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '500':
+          description: Unexpected server error.
+  /api/v1/test-identity:
+    get:
+      tags:
+      - Identity Integration
+      operationId: testIdentity
+      summary: Test Identity JWT authentication
+      description: Protected diagnostic endpoint for verifying that an Identity-issued JWT is accepted.
+        Review whether it should remain enabled in production.
+      responses:
+        '200':
+          description: Authentication succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestIdentityResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/v1/patient-profile:
+    get:
+      tags:
+      - Patient Profile
+      operationId: getPatientProfile
+      summary: Get the authenticated patient's profile
+      responses:
+        '200':
+          description: Profile retrieved, including related conditions, allergies, and medical history
+            events.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientProfileResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Patient profile not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageError'
+    post:
+      tags:
+      - Patient Profile
+      operationId: createPatientProfile
+      summary: Create the authenticated patient's profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientProfileInput'
+            example:
+              date_of_birth: '2002-04-18'
+              gender: prefer_not_to_say
+              height_cm: 165
+              weight_kg: 60
+              conditions_disclosure: none
+              allergies_disclosure: unknown
+              medical_notes: null
+      responses:
+        '201':
+          description: Patient profile created successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientProfileMutationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Patient profile already exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    patch:
+      tags:
+      - Patient Profile
+      operationId: updatePatientProfile
+      summary: Update the authenticated patient's profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientProfileUpdate'
+            example:
+              weight_kg: 62
+      responses:
+        '200':
+          description: Patient profile updated successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientProfileMutationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Patient profile not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/patient-conditions:
+    get:
+      tags:
+      - Patient Conditions
+      operationId: listPatientConditions
+      summary: List the authenticated patient's conditions
+      responses:
+        '200':
+          description: Conditions retrieved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConditionListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Patient profile not found for the authenticated user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageError'
+    post:
+      tags:
+      - Patient Conditions
+      operationId: createPatientCondition
+      summary: Add a patient condition
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientConditionInput'
+            example:
+              condition_code: HTN
+              condition_name: Hypertension
+              details: Patient-provided details
+      responses:
+        '201':
+          description: Condition created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConditionMutationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Patient profile not found for the authenticated user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/patient-conditions/{id}:
+    parameters:
+    - $ref: '#/components/parameters/UuidId'
+    patch:
+      tags:
+      - Patient Conditions
+      operationId: updatePatientCondition
+      summary: Update a patient condition
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientConditionUpdate'
+            example:
+              details: Updated details
+      responses:
+        '200':
+          description: Condition updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConditionMutationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    delete:
+      tags:
+      - Patient Conditions
+      operationId: deletePatientCondition
+      summary: Delete a patient condition
+      responses:
+        '200':
+          description: Condition deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/patient-allergies:
+    get:
+      tags:
+      - Patient Allergies
+      operationId: listPatientAllergies
+      summary: List the authenticated patient's allergies
+      responses:
+        '200':
+          description: Allergies retrieved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllergyListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Patient profile not found for the authenticated user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageError'
+    post:
+      tags:
+      - Patient Allergies
+      operationId: createPatientAllergy
+      summary: Add a patient allergy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientAllergyInput'
+            example:
+              allergen_type: food
+              allergen_name: Peanuts
+              reaction_details: Skin rash
+              severity: moderate
+      responses:
+        '201':
+          description: Allergy created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllergyMutationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Patient profile not found for the authenticated user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/patient-allergies/{id}:
+    parameters:
+    - $ref: '#/components/parameters/UuidId'
+    patch:
+      tags:
+      - Patient Allergies
+      operationId: updatePatientAllergy
+      summary: Update a patient allergy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientAllergyUpdate'
+            example:
+              severity: severe
+      responses:
+        '200':
+          description: Allergy updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllergyMutationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    delete:
+      tags:
+      - Patient Allergies
+      operationId: deletePatientAllergy
+      summary: Delete a patient allergy
+      responses:
+        '200':
+          description: Allergy deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/patient-medical-history-events:
+    get:
+      tags:
+      - Patient Medical History Events
+      operationId: listMedicalHistoryEvents
+      summary: List the authenticated patient's medical history events
+      responses:
+        '200':
+          description: Medical history events retrieved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicalHistoryEventListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Patient profile not found for the authenticated user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageError'
+    post:
+      tags:
+      - Patient Medical History Events
+      operationId: createMedicalHistoryEvent
+      summary: Add a medical history event
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MedicalHistoryEventInput'
+            example:
+              event_type: surgery
+              description: Example procedure
+              occurred_on: '2021-06-10'
+              occurred_year: null
+              notes: null
+      responses:
+        '201':
+          description: Medical history event created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicalHistoryEventMutationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Patient profile not found for the authenticated user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageError'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/v1/patient-medical-history-events/{id}:
+    parameters:
+    - $ref: '#/components/parameters/UuidId'
+    patch:
+      tags:
+      - Patient Medical History Events
+      operationId: updateMedicalHistoryEvent
+      summary: Update a medical history event
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MedicalHistoryEventUpdate'
+            example:
+              occurred_on: null
+              occurred_year: 2021
+      responses:
+        '200':
+          description: Medical history event updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MedicalHistoryEventMutationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+    delete:
+      tags:
+      - Patient Medical History Events
+      operationId: deleteMedicalHistoryEvent
+      summary: Delete a medical history event
+      responses:
+        '200':
+          description: Medical history event deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericSuccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Obtain this access token from the external Dawiny .NET Identity service.
+  parameters:
+    UuidId:
+      name: id
+      in: path
+      required: true
+      description: UUID of the patient-owned resource.
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Unauthorized:
+      description: Missing, invalid, or expired Identity JWT.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/MessageError'
+    NotFound:
+      description: Resource not found for the authenticated patient.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/MessageError'
+    ValidationError:
+      description: Request validation failed, including duplicate condition or allergy entries.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationError'
+  schemas:
+    GenericSuccess:
+      type: object
+      additionalProperties: true
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          nullable: true
+        data:
+          type: object
+          nullable: true
+          additionalProperties: true
+    HealthResponse:
+      type: object
+      required:
+      - success
+      - service
+      - version
+      - message
+      properties:
+        success:
+          type: boolean
+          example: true
+        service:
+          type: string
+          example: Dawiny Laravel Core API
+        version:
+          type: string
+          example: 1.0.0
+        message:
+          type: string
+          example: API is running successfully.
+    MessageError:
+      type: object
+      required:
+      - success
+      - message
+      additionalProperties: true
+      properties:
+        success:
+          type: boolean
+          example: false
+        message:
+          type: string
+          example: Resource not found.
+    ValidationError:
+      type: object
+      additionalProperties: true
+      properties:
+        message:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    PatientProfileResponse:
+      type: object
+      required:
+      - success
+      - data
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          $ref: '#/components/schemas/PatientProfile'
+    PatientProfileMutationResponse:
+      type: object
+      required:
+      - success
+      - message
+      - data
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/PatientProfile'
+    PatientProfile:
+      type: object
+      required:
+      - id
+      - user_id
+      additionalProperties: true
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+          description: External Identity user UUID, taken from the JWT sub claim.
+        date_of_birth:
+          type: string
+          format: date-time
+          nullable: true
+          example: '2002-04-18T00:00:00.000000Z'
+        gender:
+          type: string
+          enum:
+          - female
+          - male
+          - prefer_not_to_say
+          - null
+          nullable: true
+        height_cm:
+          type: string
+          nullable: true
+          example: '165.00'
+        weight_kg:
+          type: string
+          nullable: true
+          example: '60.00'
+        conditions_disclosure:
+          type: string
+          enum:
+          - unknown
+          - none
+          - has_conditions
+          - not_sure
+        allergies_disclosure:
+          type: string
+          enum:
+          - unknown
+          - none
+          - has_allergies
+          - not_sure
+          description: Use "none" for No Known Allergies; do not create a placeholder allergy.
+        medical_notes:
+          type: string
+          nullable: true
+        conditions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PatientCondition'
+        allergies:
+          type: array
+          items:
+            $ref: '#/components/schemas/PatientAllergy'
+        medical_history_events:
+          type: array
+          items:
+            $ref: '#/components/schemas/MedicalHistoryEvent'
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+    PatientProfileInput:
+      type: object
+      additionalProperties: false
+      properties:
+        date_of_birth:
+          type: string
+          format: date
+          nullable: true
+          description: Optional date of birth. Dates in the future are rejected.
+        gender:
+          type: string
+          enum:
+          - female
+          - male
+          - prefer_not_to_say
+          - null
+          nullable: true
+        height_cm:
+          type: number
+          nullable: true
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 999.99
+        weight_kg:
+          type: number
+          nullable: true
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 9999.99
+        conditions_disclosure:
+          type: string
+          enum:
+          - unknown
+          - none
+          - has_conditions
+          - not_sure
+        allergies_disclosure:
+          type: string
+          enum:
+          - unknown
+          - none
+          - has_allergies
+          - not_sure
+          description: Use "none" for No Known Allergies; do not create a placeholder allergy.
+        medical_notes:
+          type: string
+          nullable: true
+    PatientProfileUpdate:
+      allOf:
+      - $ref: '#/components/schemas/PatientProfileInput'
+    PatientConditionInput:
+      type: object
+      required:
+      - condition_name
+      additionalProperties: false
+      properties:
+        condition_code:
+          type: string
+          nullable: true
+          maxLength: 50
+        condition_name:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: Unique per patient.
+        details:
+          type: string
+          nullable: true
+          maxLength: 5000
+    PatientConditionUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        condition_code:
+          type: string
+          nullable: true
+          maxLength: 50
+        condition_name:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: Unique per patient.
+        details:
+          type: string
+          nullable: true
+          maxLength: 5000
+    PatientCondition:
+      type: object
+      required:
+      - id
+      - patient_profile_id
+      - condition_name
+      additionalProperties: true
+      properties:
+        id:
+          type: string
+          format: uuid
+        patient_profile_id:
+          type: string
+          format: uuid
+        condition_code:
+          type: string
+          nullable: true
+          maxLength: 50
+        condition_name:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: Unique per patient.
+        details:
+          type: string
+          nullable: true
+          maxLength: 5000
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+    ConditionListResponse:
+      type: object
+      required:
+      - success
+      - data
+      additionalProperties: true
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PatientCondition'
+    ConditionMutationResponse:
+      type: object
+      required:
+      - success
+      - data
+      additionalProperties: true
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          nullable: true
+        data:
+          $ref: '#/components/schemas/PatientCondition'
+    PatientAllergyInput:
+      type: object
+      required:
+      - allergen_type
+      - allergen_name
+      additionalProperties: false
+      description: Unique per patient by allergen_type and allergen_name.
+      properties:
+        allergen_type:
+          type: string
+          enum:
+          - medication
+          - food
+          - other
+        allergen_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        reaction_details:
+          type: string
+          nullable: true
+          maxLength: 5000
+        severity:
+          type: string
+          enum:
+          - mild
+          - moderate
+          - severe
+          - null
+          nullable: true
+    PatientAllergyUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        allergen_type:
+          type: string
+          enum:
+          - medication
+          - food
+          - other
+        allergen_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        reaction_details:
+          type: string
+          nullable: true
+          maxLength: 5000
+        severity:
+          type: string
+          enum:
+          - mild
+          - moderate
+          - severe
+          - null
+          nullable: true
+    PatientAllergy:
+      type: object
+      required:
+      - id
+      - patient_profile_id
+      - allergen_type
+      - allergen_name
+      additionalProperties: true
+      properties:
+        id:
+          type: string
+          format: uuid
+        patient_profile_id:
+          type: string
+          format: uuid
+        allergen_type:
+          type: string
+          enum:
+          - medication
+          - food
+          - other
+        allergen_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        reaction_details:
+          type: string
+          nullable: true
+          maxLength: 5000
+        severity:
+          type: string
+          enum:
+          - mild
+          - moderate
+          - severe
+          - null
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+    AllergyListResponse:
+      type: object
+      required:
+      - success
+      - data
+      additionalProperties: true
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PatientAllergy'
+    AllergyMutationResponse:
+      type: object
+      required:
+      - success
+      - data
+      additionalProperties: true
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          nullable: true
+        data:
+          $ref: '#/components/schemas/PatientAllergy'
+    MedicalHistoryEventInput:
+      type: object
+      required:
+      - event_type
+      - description
+      additionalProperties: false
+      description: Exactly one of occurred_on or occurred_year must be non-null. The unused field may
+        be omitted or null.
+      oneOf:
+      - required:
+        - occurred_on
+        properties:
+          occurred_on:
+            type: string
+            format: date
+      - required:
+        - occurred_year
+        properties:
+          occurred_year:
+            type: integer
+      properties:
+        event_type:
+          type: string
+          enum:
+          - surgery
+          - hospitalization
+          - treatment
+        description:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        occurred_on:
+          type: string
+          format: date
+          nullable: true
+          description: YYYY-MM-DD. Not in the future. Cannot be non-null together with occurred_year.
+        occurred_year:
+          type: integer
+          minimum: 1900
+          nullable: true
+          description: 1900 to the current year. Cannot be non-null together with occurred_on.
+        notes:
+          type: string
+          nullable: true
+          maxLength: 5000
+    MedicalHistoryEventUpdate:
+      type: object
+      additionalProperties: false
+      description: |
+        Partial update. Validation applies to the merged record, which must contain exactly
+        one of occurred_on or occurred_year. To switch precision, set the previous field to null.
+      properties:
+        event_type:
+          type: string
+          enum:
+          - surgery
+          - hospitalization
+          - treatment
+        description:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        occurred_on:
+          type: string
+          format: date
+          nullable: true
+          description: YYYY-MM-DD. Not in the future. Cannot be non-null together with occurred_year.
+        occurred_year:
+          type: integer
+          minimum: 1900
+          nullable: true
+          description: 1900 to the current year. Cannot be non-null together with occurred_on.
+        notes:
+          type: string
+          nullable: true
+          maxLength: 5000
+    MedicalHistoryEvent:
+      type: object
+      required:
+      - id
+      - patient_profile_id
+      - event_type
+      - description
+      additionalProperties: true
+      properties:
+        id:
+          type: string
+          format: uuid
+        patient_profile_id:
+          type: string
+          format: uuid
+        event_type:
+          type: string
+          enum:
+          - surgery
+          - hospitalization
+          - treatment
+        description:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        occurred_on:
+          type: string
+          format: date-time
+          nullable: true
+          example: '2021-06-10T00:00:00.000000Z'
+        occurred_year:
+          type: integer
+          minimum: 1900
+          nullable: true
+          description: 1900 to the current year. Cannot be non-null together with occurred_on.
+        notes:
+          type: string
+          nullable: true
+          maxLength: 5000
+        created_at:
+          type: string
+          format: date-time
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          nullable: true
+    MedicalHistoryEventListResponse:
+      type: object
+      required:
+      - success
+      - data
+      additionalProperties: true
+      properties:
+        success:
+          type: boolean
+          example: true
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/MedicalHistoryEvent'
+    MedicalHistoryEventMutationResponse:
+      type: object
+      required:
+      - success
+      - data
+      additionalProperties: true
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          nullable: true
+        data:
+          $ref: '#/components/schemas/MedicalHistoryEvent'
+    TestIdentityResponse:
+      type: object
+      required:
+      - success
+      - identity_user_id
+      properties:
+        success:
+          type: boolean
+          example: true
+        identity_user_id:
+          type: string
+          format: uuid

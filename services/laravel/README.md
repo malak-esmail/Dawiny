@@ -1,165 +1,243 @@
-## Laravel Core Service – Development Environment
+# Dawiny – Laravel Core Service
 
-### 1. Overview
+The Laravel Core Service is part of the **Dawiny Medication Management System**, a microservices-based graduation project.
 
-The Laravel Core service is part of the Dawiny Medication Management System.
+It is responsible for managing the patient profile and medical information domain and serves as the source of truth for patient-related core data.
 
-It is responsible for managing the core patient and medication-related data and acts as the source of truth for its domain.
+## 1. Responsibilities
 
-### 2. Technology Stack
+The Laravel Core Service currently handles:
 
-| Component | Version / Configuration |
+- Patient Profile
+- Patient Medical Conditions
+- Patient Allergies
+- Patient Medical History Events
+- Patient-related APIs and data validation
+- Integration with the external Identity Service through JWT authentication
+
+Other system responsibilities, such as pharmacy management, AI/OCR processing, and notifications, are handled by separate services.
+
+## 2. Technology Stack
+
+| Component | Version / Technology |
 |---|---|
-| Laravel | 13.48.0 |
-| PHP | 8.4.29 |
-| Composer | 2.8.x |
-| Database | PostgreSQL 19.0 |
-| Database Driver | PostgreSQL (`pgsql`) |
-| Operating System | Windows |
-| Local PHP Environment | Laravel Herd |
+| Framework | Laravel 13.49.0 |
+| Language | PHP 8.4.29 |
+| Dependency Manager | Composer 2.11.4 |
+| Database | PostgreSQL 19 |
+| Database Driver | PDO PostgreSQL |
+| Authentication | JWT (HS256) |
+| Architecture | Microservices |
+| Repository Structure | Monorepo |
 
-### 3. Project Structure
-
-The Laravel service is located inside the monorepo:
-
-```text
-Dawiny/
-└── services/
-    └── laravel/
-```
-
-### 4. PHP Configuration
-
-The Laravel service currently uses PHP 8.4.29 from Laravel Herd.
-
-PHP executable:
+## 3. Project Structure
 
 ```text
-C:\Users\<username>\.config\herd\bin\php84\php.exe
+services/laravel/
+├── app/
+│   ├── Http/
+│   │   ├── Controllers/
+│   │   ├── Middleware/
+│   │   └── Requests/
+│   └── ...
+├── bootstrap/
+├── config/
+├── database/
+│   ├── migrations/
+│   └── ...
+├── docs/
+│   ├── development-environment.md
+│   ├── backend-documentation.md
+│   ├── openapi.yaml
+│   └── postman/
+│       └── Dawiny Laravel Core API (v1).postman_collection.json
+├── routes/
+├── tests/
+├── .env.example
+├── artisan
+├── composer.json
+├── phpunit.xml
+└── README.md
 ```
 
-The PostgreSQL extensions are enabled, including:
+## 4. Local Development Setup
 
-- `pdo_pgsql`
-- `pgsql`
+### Prerequisites
 
-**Important:** Use the PHP 8.4.29 executable when running Laravel and Composer commands to ensure that the PostgreSQL driver is available.
+Make sure the following tools are installed:
 
-### 5. Composer Configuration
+- PHP 8.4 or compatible version
+- Composer
+- PostgreSQL
+- Git
 
-Composer is available through Laravel Herd.
+### Installation
 
-To ensure Composer runs using PHP 8.4.29, use:
+From the Laravel service directory:
+
+```bash
+composer install
+```
+
+Create your local environment file:
+
+```bash
+cp .env.example .env
+```
+
+On Windows PowerShell, use:
 
 ```powershell
-& "$env:USERPROFILE\.config\herd\bin\php84\php.exe" "$env:USERPROFILE\.config\herd\bin\composer.phar" --version
+Copy-Item .env.example .env
 ```
 
-### 6. PostgreSQL Database Configuration
+Generate the application key:
 
-PostgreSQL 19.0 is installed locally and running as a Windows service.
-
-The Laravel Core database configuration:
-
-| Setting | Value |
-|---|---|
-| DB_CONNECTION | pgsql |
-| DB_HOST | 127.0.0.1 |
-| DB_PORT | 5432 |
-| DB_DATABASE | dawiny_core |
-| DB_USERNAME | dawiny_app |
-| DB_PASSWORD | Set locally in `.env` |
-
-The database is owned by the dedicated application user `dawiny_app`.
-
-### 7. Environment Variables
-
-Configure the following values in the local `.env` file:
-
-```env
-DB_CONNECTION=pgsql
-DB_HOST=127.0.0.1
-DB_PORT=5432
-DB_DATABASE=dawiny_core
-DB_USERNAME=dawiny_app
-DB_PASSWORD=your_local_database_password
+```bash
+php artisan key:generate
 ```
 
-Never commit the actual `.env` file or database credentials to GitHub.
+Configure your local PostgreSQL connection in `.env`.
 
-Use `.env.example` as the shared configuration template.
+Then run the database migrations:
 
-### 8. Database Connection Verification
-
-To verify the PostgreSQL connection:
-
-```powershell
-& "$env:USERPROFILE\.config\herd\bin\php84\php.exe" artisan db:show
+```bash
+php artisan migrate
 ```
 
-Expected configuration:
+Start the development server:
 
-- Database: `dawiny_core`
-- Driver: `pgsql`
-- PostgreSQL Version: `19.0`
-- Host: `127.0.0.1`
-- Port: `5432`
-
-### 9. Dependency Security
-
-Symfony dependencies were updated using:
-
-```powershell
-& "$env:USERPROFILE\.config\herd\bin\php84\php.exe" "$env:USERPROFILE\.config\herd\bin\composer.phar" update "symfony/*"
+```bash
+php artisan serve
 ```
 
-Security verification:
-
-```powershell
-composer audit
-```
-
-The latest audit completed successfully:
+The application will be available at:
 
 ```text
-No security vulnerability advisories found.
+http://127.0.0.1:8000
 ```
 
-### 10. Current Database Migration Status
+For the exact local environment configuration and database setup, see:
 
-The PostgreSQL database is connected successfully.
+`docs/development-environment.md`
 
-Current status:
+## 5. Environment Configuration
 
-- Database connection: Verified
-- Existing application tables: 0
-- Laravel migration table: Not created yet
-- Default Laravel migrations: Not executed
+The application uses environment variables for configuration.
 
-Application-specific migrations will be designed according to the Dawiny Core database architecture before execution.
+Important variables include:
 
-### 11. Useful Commands
+- `APP_ENV`
+- `APP_DEBUG`
+- `APP_KEY`
+- `APP_URL`
+- `DB_CONNECTION`
+- `DB_HOST`
+- `DB_PORT`
+- `DB_DATABASE`
+- `DB_USERNAME`
+- `DB_PASSWORD`
+- `IDENTITY_JWT_ISSUER`
+- `IDENTITY_JWT_AUDIENCE`
+- `IDENTITY_JWT_SECRET`
 
-Check Laravel version:
+Use `.env.example` as the configuration template.
 
-```powershell
-& "$env:USERPROFILE\.config\herd\bin\php84\php.exe" artisan --version
+**Never commit the actual `.env` file or expose credentials and secrets.**
+
+## 6. Database
+
+The Laravel Core Service uses its own PostgreSQL database.
+
+It does not share database tables or foreign-key relationships with the Pharmacy Service database.
+
+Laravel owns and manages its patient-related data.
+
+To check the database connection:
+
+```bash
+php artisan db:show
 ```
 
-Check database connection:
+To check migration status:
 
-```powershell
-& "$env:USERPROFILE\.config\herd\bin\php84\php.exe" artisan db:show
+```bash
+php artisan migrate:status
 ```
 
-Check migration status:
+## 7. Authentication
 
-```powershell
-& "$env:USERPROFILE\.config\herd\bin\php84\php.exe" artisan migrate:status
+Authentication is handled by the external **Dawiny Identity Service**.
+
+The Identity Service issues JWT access tokens. Laravel validates incoming tokens through its authentication middleware.
+
+Protected API requests must include:
+
+```http
+Authorization: Bearer YOUR_ACCESS_TOKEN
 ```
 
-Run security audit:
+The Laravel Core Service does not provide its own login endpoint.
 
-```powershell
-composer audit
+## 8. API Documentation
+
+The API documentation files are available in the `docs/` directory:
+
+- `docs/backend-documentation.md` – Backend modules, database design, and API behavior.
+- `docs/openapi.yaml` – OpenAPI specification.
+- `docs/postman/Dawiny Laravel Core API (v1).postman_collection.json` – Postman collection for testing Core APIs.
+
+### Production API
+
+```text
+https://dawiny-production.up.railway.app
 ```
+
+Health check:
+
+```text
+https://dawiny-production.up.railway.app/api/v1/health
+```
+
+Identity Service:
+
+```text
+https://pharma-identity.runasp.net
+```
+
+## 9. Testing
+
+The project uses PHPUnit through Laravel's testing tools.
+
+Run the test suite:
+
+```bash
+php artisan test
+```
+
+Tests use a separate test database configured in `phpunit.xml`.
+
+Do not run destructive database commands against the development or production databases.
+
+## 10. Deployment
+
+The Laravel Core Service is deployed independently on Railway.
+
+The production database is hosted separately as a PostgreSQL service within the Railway project.
+
+Production environment variables and secrets are configured through Railway Variables.
+
+Database migrations are executed in the production environment using:
+
+```bash
+php artisan migrate --force
+```
+
+## 11. Additional Documentation
+
+For more details, refer to:
+
+- [Development Environment](docs/development-environment.md)
+- [Backend Documentation](docs/backend-documentation.md)
+- [OpenAPI Specification](docs/openapi.yaml)
+- [Postman Collection](docs/postman/Dawiny%20Laravel%20Core%20API%20(v1).postman_collection.json)

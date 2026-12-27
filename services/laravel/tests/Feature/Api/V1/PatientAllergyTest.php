@@ -340,4 +340,23 @@ class PatientAllergyTest extends TestCase
                 'Invalid or expired token.'
             );
     }
+
+    public function test_changing_only_type_to_a_duplicate_is_rejected(): void
+    {
+        $profile = $this->createProfile();
+        $profile->allergies()->create(['allergen_type' => 'food', 'allergen_name' => 'Milk']);
+        $other = $profile->allergies()->create(['allergen_type' => 'other', 'allergen_name' => 'Milk']);
+        $this->authenticateAs();
+
+        $this->patchJson("/api/v1/patient-allergies/{$other->id}", ['allergen_type' => 'food'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['allergen_type']);
+    }
+
+    public function test_non_uuid_id_returns_not_found(): void
+    {
+        $this->deleteJson('/api/v1/patient-allergies/abc')
+            ->assertNotFound()
+            ->assertJsonPath('success', false);
+    }
 }

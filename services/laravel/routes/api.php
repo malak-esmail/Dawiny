@@ -55,12 +55,12 @@ Route::prefix('v1')->group(function () {
         Route::patch('/patient-conditions/{id}', [
             \App\Http\Controllers\Api\V1\PatientConditionController::class,
             'update',
-        ]);
+        ])->whereUuid('id');
 
         Route::delete('/patient-conditions/{id}', [
             \App\Http\Controllers\Api\V1\PatientConditionController::class,
             'destroy',
-        ]);
+        ])->whereUuid('id');
 
 
         // Patient Allergies Routes
@@ -77,12 +77,12 @@ Route::prefix('v1')->group(function () {
         Route::patch('/patient-allergies/{id}', [
             \App\Http\Controllers\Api\V1\PatientAllergyController::class,
             'update',
-        ]);
+        ])->whereUuid('id');
 
         Route::delete('/patient-allergies/{id}', [
             \App\Http\Controllers\Api\V1\PatientAllergyController::class,
             'destroy',
-        ]);
+        ])->whereUuid('id');
 
 
        // Patient Medical History Events Routes
@@ -99,12 +99,12 @@ Route::prefix('v1')->group(function () {
         Route::patch('/patient-medical-history-events/{id}', [
             \App\Http\Controllers\Api\V1\PatientMedicalHistoryEventController::class,
             'update',
-        ]);
+        ])->whereUuid('id');
 
         Route::delete('/patient-medical-history-events/{id}', [
             \App\Http\Controllers\Api\V1\PatientMedicalHistoryEventController::class,
             'destroy',
-        ]);
+        ])->whereUuid('id');
 
     });
 
