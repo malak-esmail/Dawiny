@@ -1,0 +1,28 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/addresses"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "formattedAddress": "123 Alexandria El Shatby",
+      "latitude": 31.2089,
+      "longitude": 29.9092,
+      "buildingName": "Al Nour Building",
+      "floor": "3",
+      "apartmentNo": "12",
+      "street": "Teseen St",
+      "notes": "Near Costa Coffee",
+      "isDefault": true
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      if (pm.response.code === 201 || pm.response.code === 200) {
+        const data = pm.response.json();
+        if (data.id) pm.environment.set('addressId', data.id);
+      }
+    language: text/javascript
+order: 4000

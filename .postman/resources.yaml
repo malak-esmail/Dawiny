@@ -1,0 +1,13 @@
+# Use this workspace to collaborate
+workspace:
+  id: e9ac6b59-c811-4c21-89a9-825b5ed49830
+
+localResources:
+  collections:
+    - ../docs/postman/Dawiny.Identity.postman_collection.json
+  environments:
+    - ../docs/postman/Dawiny.Local.postman_environment.json
+
+cloudResources:
+  collections:
+    ../postman/collections/Dawiny - Identity API (v1): b9f2d62b-a869-4c05-9f5f-4dcf497f0d73

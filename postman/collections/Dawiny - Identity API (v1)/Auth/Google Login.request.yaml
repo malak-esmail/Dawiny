@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/auth/google"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "idToken": "GOOGLE_ID_TOKEN"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      if (pm.response.code === 200) {
+        const data = pm.response.json();
+        if (data.accessToken) pm.environment.set('accessToken', data.accessToken);
+        if (data.refreshToken) pm.environment.set('refreshToken', data.refreshToken);
+      }
+    language: text/javascript
+order: 9000

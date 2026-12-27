@@ -1,0 +1,4 @@
+$kind: http-request
+url: "{{baseUrl}}/api/v1/addresses/{{addressId}}/default"
+method: PATCH
+order: 7000
