@@ -32,7 +32,7 @@ class AuthenticateWithIdentity
 
         } catch (Throwable $exception) {
 
-            logger()->error('JWT verification failed', [
+            logger()->warning('JWT verification failed', [
                 'exception_class' => get_class($exception),
                 'reason' => $exception->getMessage(),
             ]);

@@ -34,7 +34,7 @@ class UpdatePatientMedicalHistoryEventRequest extends FormRequest
                 'sometimes',
                 'nullable',
                 'date_format:Y-m-d',
-                'before_or_equal:today',
+                'before_or_equal:' . now('Africa/Cairo')->toDateString(),
                 Rule::prohibitedIf(fn () => $this->filled('occurred_year')),
             ],
 
@@ -42,7 +42,7 @@ class UpdatePatientMedicalHistoryEventRequest extends FormRequest
                 'sometimes',
                 'nullable',
                 'integer',
-                'between:1900,' . now()->year,
+                'between:1900,' . now('Africa/Cairo')->year,
                 Rule::prohibitedIf(fn () => $this->filled('occurred_on')),
             ],
 

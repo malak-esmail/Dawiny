@@ -1,4 +1,0 @@
-$kind: http-request
-url: "{{baseUrl}}/api/v1/addresses/default"
-method: GET
-order: 2000

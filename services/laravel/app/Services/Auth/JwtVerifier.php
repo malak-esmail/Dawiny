@@ -42,6 +42,10 @@ class JwtVerifier
             throw new UnexpectedValueException('Invalid user identifier.');
         }
 
+        if (! isset($decoded->exp)) {
+            throw new UnexpectedValueException('Token has no expiry.');
+        }
+        
         return $decoded;
     }
 }
