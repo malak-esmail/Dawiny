@@ -64,6 +64,27 @@ jobs:
   php-laravel-ci:
     name: Laravel / PHP Check
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_DB: dawiny_core_test
+          POSTGRES_USER: dawiny_app
+          POSTGRES_PASSWORD: ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: dawiny_core_test
+      DB_USERNAME: dawiny_app
+      DB_PASSWORD: ci_password
     steps:
       - uses: actions/checkout@v4
 
@@ -77,7 +98,7 @@ jobs:
         if: steps.detect.outputs.files != ''
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.3'
+          php-version: '8.4'
 
       - name: Install, Lint & Test PHP Projects
         if: steps.detect.outputs.files != ''
@@ -88,6 +109,8 @@ jobs:
             (
               cd "$dir"
               composer install --no-interaction --prefer-dist
+              if [ -f .env.example ]; then cp .env.example .env; fi
+              if [ -f artisan ]; then php artisan key:generate; fi
               find . -name "*.php" -not -path "./vendor/*" -print0 | xargs -0 -n1 php -l
               if [ ! -d tests ]; then
                 echo "::error::PHP/Laravel project in $dir is missing a tests/ directory."
@@ -110,7 +133,7 @@ jobs:
       - name: Detect Node.js projects
         id: detect
         run: |
-          files=$(find . -maxdepth 5 -name "package.json" -not -path "*/node_modules/*" | tr '\n' ' ')
+          files=$(find . -maxdepth 5 -name "package.json" -not -path "*/node_modules/*" -not -path "./services/laravel/*" | tr '\n' ' ')
           echo "files=$files" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
