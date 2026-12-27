@@ -18,6 +18,7 @@ Technical reference for the implemented **Dawiny Patient Core** service.
 |---|---|
 | Local | `http://127.0.0.1:8000` |
 | Production | `https://dawiny-production.up.railway.app` |
+| Core Swagger | `https://dawiny-production.up.railway.app/docs` |
 | Identity API | `https://pharma-identity.runasp.net` |
 | Identity Swagger | `https://pharma-identity.runasp.net/swagger/index.html` |
 
@@ -40,16 +41,27 @@ Each microservice owns its own database. There are no cross-service database for
 
 **Core does not provide a login endpoint.** Login and token issuance belong to the external .NET Identity service.
 
-1. Register/login through the Identity service using its own API or Swagger documentation:
+### Get an access token
+1. Register or log in through the Identity service:
    `https://pharma-identity.runasp.net/swagger/index.html`
-2. Obtain a valid Identity access token.
-3. In Postman, set the Core collection variable `accessToken` to that token (or set it in your Postman environment).
-4. Send protected requests with:
-   `Authorization: Bearer {{accessToken}}`
+2. Copy the access token from the response.
 
-Laravel validates the JWT using its Identity integration middleware and derives the external user UUID from the token's `sub` claim. The client must not submit or choose `user_id` to select a patient.
+### Option A: Swagger UI
+1. Open the Core Swagger UI:
+   - Production: `https://dawiny-production.up.railway.app/docs`
+   - Local: `http://127.0.0.1:8000/docs`
+2. In **Servers**, choose the server that matches the page you opened.
+3. Click **Authorize**, paste the token only (without the word `Bearer`), click **Authorize**, then **Close**.
+4. Open an endpoint, click **Try it out**, edit the request if needed, then click **Execute**.
 
-`GET /api/v1/health` is public. All other endpoints in this collection require a valid Identity-issued JWT.
+### Option B: Postman
+1. Set the collection variable `accessToken` to your token (or set it in your Postman environment).
+2. Protected requests send it as `Authorization: Bearer {{accessToken}}`.
+
+### Notes
+Laravel validates the JWT and derives the external user UUID from the token's `sub` claim. The client must not submit or choose `user_id` to select a patient.
+
+`GET /api/v1/health` is public. All other endpoints require a valid Identity-issued JWT. A `401` response means the token is missing, invalid, or expired.
 
 ## 4. Endpoints
 
