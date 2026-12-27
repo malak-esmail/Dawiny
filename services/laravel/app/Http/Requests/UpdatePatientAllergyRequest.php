@@ -19,7 +19,7 @@ class UpdatePatientAllergyRequest extends FormRequest
         $userId = $this->attributes->get('identity_user_id');
         $profileId = PatientProfile::where('user_id', $userId)->value('id');
         $allergyId = $this->route('id');
-        
+
         $existingAllergy = DB::table('patient_allergies')->where('id', $allergyId)->where('patient_profile_id', $profileId)->first();
 
         $allergenType = $this->input(
@@ -57,6 +57,39 @@ class UpdatePatientAllergyRequest extends FormRequest
                 'nullable',
                 Rule::in(['mild', 'moderate', 'severe']),
             ],
+        ];
+    }
+
+    public function after(): array
+    {
+        return [
+            function ($validator) {
+                // The unique rule on allergen_name is skipped when only the type changes.
+                if ($validator->errors()->isNotEmpty()
+                    || ! $this->exists('allergen_type')
+                    || $this->exists('allergen_name')) {
+                    return;
+                }
+
+                $userId = $this->attributes->get('identity_user_id');
+                $allergies = PatientProfile::where('user_id', $userId)->first()?->allergies();
+                $current = $allergies?->find($this->route('id'));
+
+                if (! $current) {
+                    return;
+                }
+
+                $duplicate = PatientProfile::where('user_id', $userId)->first()
+                    ->allergies()
+                    ->where('allergen_type', $this->input('allergen_type'))
+                    ->where('allergen_name', $current->allergen_name)
+                    ->whereKeyNot($current->id)
+                    ->exists();
+
+                if ($duplicate) {
+                    $validator->errors()->add('allergen_type', 'This allergy already exists.');
+                }
+            },
         ];
     }
 }

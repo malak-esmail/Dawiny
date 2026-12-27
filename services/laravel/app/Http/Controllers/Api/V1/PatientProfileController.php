@@ -53,7 +53,8 @@ class PatientProfileController extends Controller
         $profile->user_id = $userId;
         $profile->save();
 
-        $profile->load(['conditions', 'allergies', 'medicalHistoryEvents']);
+        // Reload so database defaults and empty columns appear in the response.
+        $profile->refresh()->load(['conditions', 'allergies', 'medicalHistoryEvents']);
 
         return response()->json([
             'success' => true,
