@@ -259,7 +259,7 @@ class PatientMedicalHistoryEventTest extends TestCase
         $this->postJson('/api/v1/patient-medical-history-events', [
             'event_type' => 'surgery',
             'description' => 'Future surgery',
-            'occurred_on' => now()->addDay()->toDateString(),
+            'occurred_on' => now('Africa/Cairo')->addDay()->toDateString(),
         ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['occurred_on']);
@@ -273,7 +273,7 @@ class PatientMedicalHistoryEventTest extends TestCase
         $this->postJson('/api/v1/patient-medical-history-events', [
             'event_type' => 'surgery',
             'description' => 'Future surgery',
-            'occurred_year' => now()->year + 1,
+            'occurred_year' => now('Africa/Cairo')->year + 1,
         ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['occurred_year']);
@@ -415,5 +415,18 @@ class PatientMedicalHistoryEventTest extends TestCase
                 'message',
                 'Invalid or expired token.'
             );
+    }
+
+    // Edge case: Ensure that a date that is today in Cairo timezone but after midnight UTC is accepted.
+    public function test_today_in_cairo_is_accepted_after_midnight(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-06-01 22:30:00', 'UTC'));
+        $this->createProfile();
+        $this->authenticateAs();
+
+        $this->postJson('/api/v1/patient-medical-history-events', [
+            ...$this->validPayload(),
+            'occurred_on' => '2026-06-02',
+        ])->assertCreated();
     }
 }
