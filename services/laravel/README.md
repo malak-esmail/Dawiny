@@ -185,7 +185,7 @@ The API documentation files are available in the `docs/` directory:
 
 - `docs/backend-documentation.md` – Backend modules, database design, and API behavior.
 - `docs/openapi.yaml` – OpenAPI specification.
-- `docs/postman/Dawiny-Laravel-Core.postman_collection.json` – Postman collection for testing Core APIs.
+- `docs/postman/Dawiny Laravel Core API (v1).postman_collection.json` – Postman collection for testing Core APIs.
 
 ### Production API
 

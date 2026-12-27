@@ -92,7 +92,7 @@ Base path: `/api/v1`.
 Current fields:
 - `date_of_birth`: optional; future dates are rejected.
 - `gender`: optional; allowed values are `female`, `male`, `prefer_not_to_say`.
-- `height_cm`, `weight_kg`: optional.
+- `height_cm`, `weight_kg`: optional; greater than 0, maximum 999.99 and 9999.99.
 - `conditions_disclosure`: `unknown`, `none`, `has_conditions`, `not_sure`.
 - `allergies_disclosure`: `unknown`, `none`, `has_allergies`, `not_sure`.
 - `medical_notes`: optional.
@@ -137,7 +137,7 @@ Conditions are scoped to the authenticated patient's profile and unique per pati
 Fields:
 - `allergen_type`: `medication`, `food`, or `other`.
 - `allergen_name`: required, maximum 200 characters.
-- `reaction_details`: optional.
+- `reaction_details`: optional; maximum 5000 characters.
 - `severity`: `mild`, `moderate`, `severe`, or `null`.
 
 Example:
@@ -190,6 +190,11 @@ Example:
 - Medical history dates/years cannot be in the future.
 - Deleting a patient profile cascades to its patient-owned medical data.
 
+Response formats:
+- `height_cm` and `weight_kg` are returned as strings, for example `"165.00"`.
+- `date_of_birth` and `occurred_on` are returned as date-time strings, for example `2002-04-18T00:00:00.000000Z`.
+- A non-UUID `{id}` returns `404 Not Found`.
+
 Typical status codes:
 - `200 OK`: successful read, update, or delete.
 - `201 Created`: successful create.
@@ -228,7 +233,7 @@ Configure local PostgreSQL and Identity JWT verification variables in `.env` usi
 
 ## 8. Automated tests
 
-The reported test result for this implementation was **66 tests passed, 263 assertions**.
+The reported test result for this implementation was **66 tests passed, 269 assertions**.
 
 The PHPUnit configuration uses a dedicated `dawiny_core_test` database, separate from `dawiny_core`. Run:
 ```bash

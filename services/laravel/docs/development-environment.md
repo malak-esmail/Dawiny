@@ -253,8 +253,8 @@ The test environment uses the separate `dawiny_core_test` database configured in
 
 The latest recorded local test run completed with:
 
-- 66 tests passed
-- 263 assertions
+- 68 tests passed
+- 269 assertions
 
 ## 10. Useful Development Commands
 
