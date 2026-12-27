@@ -26,6 +26,11 @@ public sealed record ResetPasswordRequest(
     string NewPassword,
     string ConfirmPassword);
 
+public sealed record ChangePasswordRequest(
+    string CurrentPassword,
+    string NewPassword,
+    string ConfirmPassword);
+
 public sealed record GoogleLoginRequest(string IdToken);
 
 public sealed record UserSummaryDto(

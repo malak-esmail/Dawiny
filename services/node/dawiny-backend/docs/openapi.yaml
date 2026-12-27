@@ -1,0 +1,329 @@
+openapi: 3.0.3
+info:
+  title: Dawiny AI Orchestration & Notifications API
+  version: 1.0.0
+  description: >
+    Node.js backend matching AI_Notifications_DB_Design.docx (4 tables: ai_jobs,
+    ai_job_attempts, notifications, notification_devices).
+    Dev authentication uses `x-user-id` (UUID) and optional `x-user-role`.
+    Service-to-service ingestion uses `x-internal-api-key`.
+servers:
+  - url: https://blissful-nature-production-8cb87cf0.up.railway.app
+    description: Live Railway deployment
+
+  - url: http://localhost:4000
+    description: Local development server
+tags:
+  - name: Health
+  - name: AI Jobs
+  - name: Devices
+  - name: Notifications
+  - name: Internal Events
+components:
+  securitySchemes:
+    UserIdHeader:
+      type: apiKey
+      in: header
+      name: x-user-id
+      description: Dev UUID representing authenticated user from Identity.API
+    UserRoleHeader:
+      type: apiKey
+      in: header
+      name: x-user-role
+      description: Optional role (patient, caregiver, admin)
+    InternalApiKey:
+      type: apiKey
+      in: header
+      name: x-internal-api-key
+      description: Shared secret for Core / Pharmacy services
+  schemas:
+    MedicationItem:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          example: Paracetamol
+        strength:
+          type: string
+          example: 500 mg
+        dose:
+          type: string
+          example: 1 tablet
+        frequency:
+          type: string
+          example: every 8 hours
+        duration:
+          type: string
+          example: 5 days
+        instructions:
+          type: string
+          example: After meals
+        confidence:
+          oneOf:
+            - type: number
+            - type: string
+          example: high
+        raw_text:
+          type: string
+          example: Paracetamol 500 mg - 1 tab every 8 hours
+paths:
+  /api/health:
+    get:
+      tags: [Health]
+      summary: Service and PostgreSQL health check
+      responses:
+        "200":
+          description: Service and DB are healthy
+        "503":
+          description: Database unavailable
+  /api/v1/ai/jobs:
+    post:
+      tags: [AI Jobs]
+      summary: Create and execute a prescription OCR job
+      security:
+        - UserIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [input_storage_key]
+              properties:
+                patient_user_id:
+                  type: string
+                  format: uuid
+                prescription_id:
+                  type: string
+                  format: uuid
+                  nullable: true
+                input_storage_key:
+                  type: string
+                  example: prescriptions/rx_sample_001.webp
+                max_attempts:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                  default: 5
+                sample_text:
+                  type: string
+                  description: Optional text input for mock OCR mode
+      responses:
+        "201":
+          description: AI job created with attempt record
+        "400":
+          description: Validation error
+        "401":
+          description: Missing or invalid x-user-id header
+  /api/v1/ai/jobs/{id}:
+    get:
+      tags: [AI Jobs]
+      summary: Get an AI job and its attempts
+      security:
+        - UserIdHeader: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: AI job with attempts array
+        "403":
+          description: Forbidden
+        "404":
+          description: AI job not found
+  /api/v1/ai/jobs/{id}/confirm:
+    post:
+      tags: [AI Jobs]
+      summary: Confirm reviewed OCR medications for an AI job
+      security:
+        - UserIdHeader: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [medications]
+              properties:
+                prescription_id:
+                  type: string
+                  format: uuid
+                  nullable: true
+                medications:
+                  type: array
+                  minItems: 1
+                  items:
+                    $ref: "#/components/schemas/MedicationItem"
+                unreadable_parts:
+                  type: array
+                  items:
+                    type: string
+                warnings:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        "200":
+          description: Job marked confirmed
+        "409":
+          description: Job already confirmed or invalid status
+  /api/v1/devices/register:
+    post:
+      tags: [Devices]
+      summary: Register or refresh an FCM device token
+      security:
+        - UserIdHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [platform, device_token]
+              properties:
+                platform:
+                  type: string
+                  enum: [android, ios, web]
+                device_token:
+                  type: string
+                  minLength: 8
+      responses:
+        "201":
+          description: Device token registered or updated
+  /api/v1/devices/{id}:
+    delete:
+      tags: [Devices]
+      summary: Deactivate a registered push device
+      security:
+        - UserIdHeader: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Device deactivated (is_active = false)
+        "404":
+          description: Device not found
+  /api/v1/notifications:
+    get:
+      tags: [Notifications]
+      summary: List notifications for the authenticated recipient
+      security:
+        - UserIdHeader: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [pending, sent, failed, read, cancelled]
+        - in: query
+          name: patient_user_id
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: event_type
+          schema:
+            type: string
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 20
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            default: 0
+      responses:
+        "200":
+          description: Paginated notification list
+  /api/v1/notifications/{id}/read:
+    patch:
+      tags: [Notifications]
+      summary: Mark a notification as read
+      security:
+        - UserIdHeader: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Notification marked as read
+        "404":
+          description: Notification not found
+  /internal/events:
+    post:
+      tags: [Internal Events]
+      summary: Idempotent internal event ingestion from Core / Pharmacy services
+      security:
+        - InternalApiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source_event_id, event_type, recipient_user_id, title, body]
+              properties:
+                source_event_id:
+                  type: string
+                  format: uuid
+                event_type:
+                  type: string
+                  example: missed_dose_alert
+                recipient_user_id:
+                  type: string
+                  format: uuid
+                patient_user_id:
+                  type: string
+                  format: uuid
+                  nullable: true
+                channel:
+                  type: string
+                  enum: [in_app, push, both]
+                  default: both
+                title:
+                  type: string
+                  example: Medication Alert
+                body:
+                  type: string
+                  example: A scheduled dose needs attention. Open the app to view details.
+                related_entity_type:
+                  type: string
+                  example: dose_log
+                related_entity_id:
+                  type: string
+                  format: uuid
+                  nullable: true
+                scheduled_at:
+                  type: string
+                  format: date-time
+                  nullable: true
+      responses:
+        "201":
+          description: Notification created (deduplicated = false)
+        "200":
+          description: Duplicate event ignored safely (deduplicated = true)
+        "401":
+          description: Missing or invalid x-internal-api-key header

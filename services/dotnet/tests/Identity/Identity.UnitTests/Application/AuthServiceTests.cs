@@ -216,4 +216,32 @@ public sealed class AuthServiceTests
         result.IsSuccess.Should().BeTrue();
         user.GoogleId.Should().Be("g-456");
     }
+
+    [Fact]
+    public async Task ChangePasswordAsync_WhenCurrentPasswordWrong_ShouldFail()
+    {
+        var user = User.Create("Sara", "sara@dawiny.com", null, "current-hash");
+        _userRepo.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
+        _passwordHasher.Verify("wrong-current", "current-hash").Returns(false);
+
+        var result = await _sut.ChangePasswordAsync(user.Id, new ChangePasswordRequest("wrong-current", "NewPass@123", "NewPass@123"));
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("Auth.WrongPassword");
+    }
+
+    [Fact]
+    public async Task ChangePasswordAsync_WhenValid_ShouldUpdateHashAndRevokeTokens()
+    {
+        var user = User.Create("Sara", "sara@dawiny.com", null, "current-hash");
+        _userRepo.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
+        _passwordHasher.Verify("OldPass@123", "current-hash").Returns(true);
+        _passwordHasher.Hash("NewPass@123").Returns("new-hash");
+
+        var result = await _sut.ChangePasswordAsync(user.Id, new ChangePasswordRequest("OldPass@123", "NewPass@123", "NewPass@123"));
+
+        result.IsSuccess.Should().BeTrue();
+        user.PasswordHash.Should().Be("new-hash");
+        await _refreshRepo.Received(1).RevokeAllForUserAsync(user.Id, Arg.Any<CancellationToken>());
+    }
 }
